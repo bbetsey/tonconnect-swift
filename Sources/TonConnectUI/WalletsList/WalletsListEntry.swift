@@ -77,9 +77,9 @@ extension WalletsListEntry {
 
 extension WalletsListEntry {
     /// Lenient list decoding: a broken entry is skipped instead of failing the
-    /// whole array. The real wallets-v2.json contains 5 chrome entries WITHOUT a
-    /// universal_url (verified 2026-07-15) — a strict decode([WalletsListEntry].self)
-    /// would fail entirely.
+    /// whole array. The real wallets-v2.json contains browser-extension entries
+    /// WITHOUT a universal_url (6 in the 2026-11-28 snapshot) — a strict
+    /// decode([WalletsListEntry].self) would fail entirely.
     public static func decodeList(from data: Data) throws -> [WalletsListEntry] {
         try JSONDecoder().decode([FailableEntry].self, from: data).compactMap(\.entry)
     }
@@ -228,8 +228,8 @@ extension WalletsListEntry {
 
     /// Finds the registry entry for the name the wallet reported in its
     /// `DeviceInfo.appName`. The two sides spell the same wallet differently —
-    /// the registry has `app_name: "telegram-wallet"` and `name: "Wallet"`, and a
-    /// wallet may answer "Telegram Wallet" — so the comparison drops case and
+    /// the registry has `app_name: "telegram-wallet"` and `name: "Walt (ex. Wallet)"`,
+    /// and a wallet may answer "Telegram Wallet" — so the comparison drops case and
     /// every separator instead of demanding equality. No match means no wake link,
     /// and the user is left tapping into the wallet by hand.
     public static func matching(walletName: String,

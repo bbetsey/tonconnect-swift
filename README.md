@@ -109,6 +109,20 @@ struct ContentView: View {
 }
 ```
 
+The picker's home screen leads with "Connect Telegram" and a row of wallets in
+the registry's order. Two options change it, both off by default:
+
+```swift
+TonConnectButton(tonConnect,
+                 pickerPreferences: WalletPickerPreferences(isCompact: true,
+                                                            withSecondaryButton: true))
+```
+
+`withSecondaryButton` gives Gram Wallet its own button under "Connect Telegram";
+`isCompact` folds the wallets row away under an "Other wallets" button.
+`WalletPickerSheet(tonConnect:preferences:)` takes the same options when you
+present the picker yourself.
+
 `TonConnect` is an `ObservableObject`: `state`, `account`, `operation` and
 `connectLink` drive your own views just as well. For a QR of your own,
 `connectWithQR(items:)` from `TonConnectUI` subscribes to the bridge of every

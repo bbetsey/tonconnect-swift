@@ -11,38 +11,93 @@ compiling.
 
 ## Unreleased
 
-Additive: one new public field and one new nested type on `WalletsListEntry`;
-every existing call compiles as before.
+A minor release: the wallet picker now follows upstream's `@tonconnect/ui`
+6.0.0 modal, and the wallet registry is read from the address upstream's
+`@tonconnect/sdk` 5.1.0 reads it from. The public API only grows — new fields
+and helpers on `WalletsListEntry`, and picker options whose defaults keep the
+standard home screen — so every existing call compiles as before. The picker is
+what changes for an app that already ships it: the "Connect Telegram" button
+now connects a different wallet, described below. The vendored JavaScript SDK
+behind `TonConnectJSCoreEngine` is unchanged, still `@tonconnect/sdk` 4.0.0.
 
 ### Added
 
+- `WalletPickerPreferences`, passed to `WalletPickerSheet(tonConnect:preferences:)`
+  or to `TonConnectButton(_:pickerPreferences:)` for the picker the button
+  opens — upstream's `uiPreferences.withSecondaryButton` and `isCompact`.
+  `withSecondaryButton` gives Gram Wallet its own full-width button under
+  "Connect Telegram" instead of a tile in the row. `isCompact` folds the
+  wallets row away under an "Other wallets" button that shows the row's first
+  icons; the row starts folded each time the picker appears. Both are off by
+  default.
+- `WalletsListEntry.rank`, the 1-based place the registry asks for a wallet,
+  and `WalletsListEntry.orderedByRank(_:)`, which applies it as upstream does:
+  a wallet whose place is taken gets the next free one, and wallets without a
+  rank fill the remaining places in their incoming order.
+  `WalletsListEntry.shufflingRankTies(_:)` puts wallets that share a rank in a
+  random order among their places; `shufflingRankTies(_:using:)` takes a
+  generator, for a repeatable result. Only a positive integer is kept as a
+  rank; any other value decodes as `nil` and the entry stays in the list.
 - `WalletsListEntry.ui`, of the new `WalletsListEntry.UIHints`, carries the
-  registry's `ui` object (SDK parity: `WalletInfoUI`): presentation hints the
-  registry can change without a package release. Its one field so far,
-  `isButtonTransparent`, asks for a promoted button without a background fill.
-- `WalletPickerSheet` promotes Gram Wallet as its own full-width button under
-  the Telegram button, as upstream's 5.0.1 modal does, and drops the fill when
-  the registry sets `isButtonTransparent`. The wallets row then starts with the
-  next wallets of the registry.
+  registry's `ui` object (SDK parity: `WalletInfoUI`). Its one field so far,
+  `isButtonTransparent`, draws Gram Wallet's button without a fill. A malformed
+  `ui` decodes as `nil`; the entry stays.
+- `WalletsListEntry.displayName`: the name without a trailing note in
+  parentheses, so "Walt (ex. Wallet)" becomes "Walt". The picker shows it on
+  tiles, buttons, titles and captions.
+- The QR screens have Open Link and Copy Link buttons under the code, both on
+  the link the QR encodes. Copy Link reads "Copied" for a moment after a tap.
 
 ### Changed
 
-- The picker's strings now read as upstream's 5.0.1 English locale does: the
-  home title is "Use your Telegram wallet" when that wallet is offered, the
-  button says "Connect Telegram", the row is introduced by "Or choose another
-  app:", a wallet's refusal reads "Connection declined" (any other failure
-  still "Connection failed"), and the per-wallet QR screen says "Scan the QR
-  code below with your phone's or <wallet>'s camera". The home subtitle is gone.
-- The picker's compact height now follows the home screen's content instead
-  of the fixed half-screen `.medium` detent, which clipped the wallets row once
-  the promoted button was there.
-- The bundled wallet-registry snapshot now matches `wallets-v2.json` as of
-  2026-10-12: 38 entries, of which 32 apply on iOS (ios platform plus an SSE
-  bridge), up from 36 and 30. New entries: `telegram` (Telegram's own wallet,
-  `https://t.me/sendgrams`), `sociawallet`, `giftpass` (chrome only); removed:
-  `nicegramWallet`. The Wallet in Telegram entry is now named "Walt (ex. Wallet)"
-  and its link moved from `t.me/wallet` to `t.me/walt`; Tonkeeper is now named
-  "Keeper"; Bron now declares iOS; DeWallet moved its bridge.
+- "Connect Telegram" now connects the registry's `telegram` entry, Telegram's
+  own wallet (`https://t.me/sendgrams`), as upstream does. It used to connect
+  `telegram-wallet`, which the registry now names "Walt (ex. Wallet)"; that
+  wallet is an ordinary tile in the row now. The button is a capsule with
+  Telegram's paper-plane glyph, and the home screen has the Telegram diamond
+  above its title when the button is shown.
+- The wallets row shows every wallet when there are at most seven besides the
+  promoted ones; with more, it shows the first three and a "View all wallets"
+  tile whose collage previews the next four. The collage used to skip the
+  fourth wallet.
+- The row and the All Wallets grid follow the registry's `rank`, with ties
+  shuffled when the picker appears and when a fresh list arrives, never on a
+  redraw, so tiles do not jump under a finger.
+- The picker's strings follow upstream's 6.0.0 English locale. The home title
+  is "Use your Telegram wallet" when the Telegram button is shown, otherwise
+  "Connect your TON wallet"; the home subtitle is gone; the row is introduced
+  by "Or choose another app:" ("Choose an app:" without a button above it);
+  the per-wallet QR caption is "Scan the QR code with your phone’s or
+  <wallet>’s camera"; the wallet's download link reads "Get" instead of "GET".
+  One deliberate difference from upstream: "Connection declined" appears only
+  when the wallet refused, and any other failure still reads "Connection
+  failed".
+- The screen that waits for the wallet shows the wallet's icon in a ring
+  instead of a spinner; when the attempt fails, the ring takes the error colour
+  and a badge marks the icon.
+- The universal QR carries the Telegram diamond in its middle instead of the
+  TON glyph.
+- The sheet's compact height follows the content on the home screen and on
+  the QR screens opened from it, instead of the fixed half-screen `.medium`
+  detent.
+- The wallet registry is fetched from `https://config.ton.org/wallets-v2.json`
+  instead of the `ton-blockchain/wallets-list` repository on GitHub; the
+  registry's icons are served from `config.ton.org` too. The bundled snapshot
+  is that file as of 2026-11-28: 38 entries, 32 of which apply on iOS (an `ios`
+  platform and an SSE bridge) on 25 distinct bridges — up from 36 entries and
+  30 on iOS. New: `telegram`, `sociawallet`, and the chrome-only `giftpass`
+  and `guarda`; gone: `nicegramWallet` and the chrome-only `tonwallet`.
+  `telegram-wallet` is renamed "Walt (ex. Wallet)" and its link moved from
+  `t.me/wallet` to `t.me/walt`; Tonkeeper is renamed "Keeper"; Bron now
+  declares iOS and Android, Gram Wallet adds chrome, and DeWallet moved its
+  bridge.
+
+### Removed
+
+- The "What is a wallet" screen, the "?" button that opened it, and the
+  "TON Connect" footer under the home screen, the All Wallets grid and the
+  universal QR. The wallet and per-wallet QR screens keep their footer with the
+  wallet's name and "Get" link.
 
 ## 1.0.1 — 2026-09-15
 
