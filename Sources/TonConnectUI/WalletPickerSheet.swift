@@ -663,7 +663,8 @@ public struct WalletPickerSheet: View {
     /// added the way the engines add it when connect() opens a wallet — the
     /// attempt keeps waiting, nothing is restarted.
     private func openConnectLink(_ link: URL) {
-        openURL(WalletLink.appendingReturnStrategy(tonConnect.returnStrategy.queryValue, to: link))
+        openWalletLink(WalletLink.appendingReturnStrategy(tonConnect.returnStrategy.queryValue, to: link),
+                       fallback: openURL)
     }
 
     /// Copies the link as the QR encodes it and reads "Copied" for 1.5s, as

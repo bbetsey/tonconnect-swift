@@ -51,6 +51,64 @@ package enum WalletLink {
         components.queryItems = remaining.isEmpty ? nil : remaining
     }
 
+    /// Telegram's own scheme for an `https://t.me/…` wallet link — what lets iOS
+    /// hand the link straight to Telegram when it does not take the https form as
+    /// a universal link (measured on a device for `t.me/sendgrams`: the https link
+    /// went through Safari first).
+    ///
+    /// * `https://t.me/<bot>?<query>` → `tg://resolve?domain=<bot>&<query>`
+    /// * `https://t.me/<bot>/<app>?<query>` → `tg://resolve?domain=<bot>&appname=<app>&<query>`
+    /// * `https://t.me/sendgrams?<query>` → `tg://sendgrams?<query>`
+    ///
+    /// The first two are documented at core.telegram.org/api/links (bot and
+    /// named Mini App links) and are what `@tonconnect/ui` builds in
+    /// `convertToTGDeepLink`. `sendgrams` is not a bot but a Telegram path of its
+    /// own: t.me's page for it redirects to `tg://sendgrams`, and the registry's
+    /// `telegram` entry declares exactly that as its `deepLink`.
+    ///
+    /// Every query item is kept in order and byte for byte, so the `startapp`
+    /// payload reaches Telegram as it was built. Anything else — not t.me, a
+    /// `tg://` link already, a path that is not a bot name — gives nil.
+    package static func telegramSchemeLink(for url: URL) -> URL? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              components.host?.lowercased() == "t.me" else { return nil }
+        let segments = components.path.split(separator: "/").map(String.init)
+        guard (1...2).contains(segments.count), segments.allSatisfy(isTelegramName) else { return nil }
+        let items = components.percentEncodedQueryItems ?? []
+
+        var result = URLComponents()
+        result.scheme = "tg"
+        if specialTelegramPaths.contains(segments[0].lowercased()) {
+            // A path of Telegram's own has no Mini App under it to name.
+            guard segments.count == 1 else { return nil }
+            result.host = segments[0].lowercased()
+            result.percentEncodedQueryItems = items.isEmpty ? nil : items
+        } else {
+            result.host = "resolve"
+            var head = [URLQueryItem(name: "domain", value: segments[0])]
+            if segments.count == 2 { head.append(URLQueryItem(name: "appname", value: segments[1])) }
+            result.percentEncodedQueryItems = head + items
+        }
+        return result.url
+    }
+
+    /// t.me paths that are Telegram's own features rather than bot names, each
+    /// with a `tg://<path>` form of its own. One entry today: the registry gives
+    /// `deepLink: "tg://sendgrams"` to its `telegram` wallet and to nothing else.
+    /// A name here, not the registry's `deepLink`, because the opener only ever
+    /// sees the URL it is asked to open.
+    private static let specialTelegramPaths: Set<String> = ["sendgrams"]
+
+    /// A Telegram username or Mini App short name: letters, digits, underscores.
+    /// Rules out `+invite`-style and percent-encoded paths, whose `tg://` forms
+    /// are not the ones built above.
+    private static func isTelegramName(_ segment: String) -> Bool {
+        !segment.isEmpty && segment.unicodeScalars.allSatisfy {
+            ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "_"
+        }
+    }
+
     /// Percent-encodes everything except [A-Za-z0-9.-_] — exactly the alphabet
     /// the substitution map below knows how to protect.
     package static func strictPercentEncode(_ value: String) -> String {

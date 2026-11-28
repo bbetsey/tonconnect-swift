@@ -75,6 +75,16 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 - The screen that waits for the wallet shows the wallet's icon in a ring
   instead of a spinner; when the attempt fails, the ring takes the error colour
   and a badge marks the icon.
+- On iOS the wallet opens directly where it can, without a stop in Safari.
+  `SystemWalletOpener` first offers an https link as a universal link only;
+  for a `t.me` link that the system does not take that way, it then tries
+  Telegram's `tg://` form (`tg://resolve?domain=…`, or `tg://sendgrams` for the
+  `telegram` entry); only when both report that nothing opened does it open
+  the link plainly, as before. No `canOpenURL` is involved, so the app declares
+  nothing in its Info.plist. The operation sheet's jump into the wallet and its
+  "Open wallet" button, and the QR screens' Open Link, now open through
+  `SystemWalletOpener` too, instead of SwiftUI's `openURL` environment action.
+  An opener you pass to an engine yourself is used as before.
 - The universal QR carries the Telegram diamond in its middle instead of the
   TON glyph.
 - The sheet's compact height follows the content on the home screen and on
