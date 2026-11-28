@@ -49,14 +49,21 @@ import TonConnectCore
         let bob = SessionCrypto()
         let request = AppRequest(method: "sendTransaction", params: ["{}"], id: "1")
         let plaintextLength = try JSONEncoder().encode(request).count
+        // A pinned nonce makes the layout checkable byte for byte. 0xA0... are
+        // UTF-8 continuation bytes: no JSON text (a {"message":...} wrapper or
+        // anything else) can start with them. The round trip through a real
+        // random nonce is the neighbouring test's job.
+        let nonce = (0..<24).map { UInt8(0xA0 + $0) }
 
-        let body = try RPCEnvelope.rpcBody(request, sessionCrypto: alice,
-                                           walletPublicKey: bob.keyPair.publicKey)
+        let body = try RandomBytesBridge.withSource(FixedBytesSource(bytes: nonce)) {
+            try RPCEnvelope.rpcBody(request, sessionCrypto: alice,
+                                    walletPublicKey: bob.keyPair.publicKey)
+        }
 
         // raw nonce(24)||ciphertext(len+16), NOT a {"message":...} JSON wrapper
         let raw = try #require(Data(base64Encoded: body))
         #expect(raw.count == 24 + plaintextLength + 16)
-        #expect(raw.first != UInt8(ascii: "{"))
+        #expect(Array(raw.prefix(24)) == nonce)
     }
 
     // MARK: - incoming envelope

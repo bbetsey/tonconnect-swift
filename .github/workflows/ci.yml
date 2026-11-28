@@ -158,8 +158,62 @@ jobs:
       # With -quiet the log of a failed run names the test and nothing else: no
       # failed expectation, no message, no timing. Twice in a row (PR #39, #40)
       # a test failed on the first attempt and passed on the re-run, and the log
-      # left nothing to diagnose. The result bundle keeps all of it — open it in
-      # Xcode, or `xcrun xcresulttool get test-results tests --path <bundle>`.
+      # left nothing to diagnose. The result bundle keeps all of it, so this step
+      # copies every failure out of it into the log: the test, the expectation
+      # with its values, file and line. It only reads — the job is already red,
+      # and an output it does not understand is printed raw, never a new failure.
+      - name: Print the failures recorded in the result bundle
+        if: failure()
+        continue-on-error: true
+        run: |
+          python3 - "$RUNNER_TEMP/simulator.xcresult" <<'PY' || true
+          import json, subprocess, sys
+
+          bundle = sys.argv[1]
+
+          def tool(*args):
+              out = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", *args,
+                                    "--path", bundle], capture_output=True, text=True)
+              return out.stdout + out.stderr
+
+          raw = tool("summary")
+          try:
+              failures = json.loads(raw)["testFailures"]
+          except Exception:
+              print("could not read the summary; raw output follows")
+              print(raw)
+              sys.exit(0)
+          if not failures:
+              print("the result bundle records no failed tests")
+          for failure in failures:
+              test_id = failure.get("testIdentifierString", "?")
+              print(f"FAILED {test_id}")
+              print(failure.get("failureText", ""))
+              raw = tool("test-details", "--test-id", test_id)
+              try:
+                  runs = json.loads(raw)["testRuns"]
+              except Exception:
+                  print("could not read the test details; raw output follows")
+                  print(raw)
+                  runs = []
+
+              def walk(node, depth):
+                  pad = "  " * depth
+                  if node.get("nodeType") != "Source Code Reference":
+                      location = node.get("sourceLocation")
+                      if location:
+                          print(f'{pad}at {location.get("filePath", "?")}:{location.get("lineNumber", "?")}')
+                      for line in str(node.get("name", "")).splitlines():
+                          print(pad + line)
+                  for child in node.get("children", []):
+                      walk(child, depth + 1)
+
+              for run in runs:
+                  for child in run.get("children", []):
+                      walk(child, 0)
+              print()
+          PY
+
       - name: Keep the result bundle of a failed run
         if: failure()
         uses: actions/upload-artifact@v7

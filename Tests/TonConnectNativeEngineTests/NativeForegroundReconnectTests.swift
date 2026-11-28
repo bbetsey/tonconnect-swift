@@ -97,8 +97,11 @@ private struct WalletSimulator {
             source: WalletConnectionSource(universalLink: "https://wallet.fg/tc",
                                            bridgeUrl: "https://bridge.fg/bridge"),
             items: [.tonAddress(network: nil)])
-        // the session persist is asynchronous — wait, or wake won't find last_event_id
-        _ = await pollSession(NativeSessionStore(storage: storage)) { $0 != nil }
+        // The session persist is asynchronous — wait, or wake won't find last_event_id.
+        // Wait for the id itself: the pending session saved at connect makes the
+        // store non-empty long before the frame's id lands in it, and a wake that
+        // reads that record resubscribes without last_event_id.
+        _ = await pollSession(NativeSessionStore(storage: storage)) { $0?.lastEventId == "1" }
         return engine
     }
 
