@@ -92,6 +92,19 @@ private struct WalletSimulator {
         return condition()
     }
 
+    /// The operation's result, or nil if it has not finished within the ceiling
+    /// (it is cancelled then). A closed stream leaves an RPC waiting forever;
+    /// this turns that into a failure instead of a hung run.
+    private func within<T: Sendable>(_ nanoseconds: UInt64,
+                                     _ operation: @escaping @Sendable () async throws -> T) async throws -> T? {
+        try await withThrowingTaskGroup(of: T?.self) { group in
+            group.addTask { try await operation() }
+            group.addTask { try await Task.sleep(nanoseconds: nanoseconds); return nil }
+            defer { group.cancelAll() }
+            return try await group.next()!
+        }
+    }
+
     private func pollSession(_ store: NativeSessionStore,
                              until predicate: (NativeSession?) -> Bool) async -> NativeSession? {
         for _ in 0..<200 {
@@ -103,7 +116,8 @@ private struct WalletSimulator {
     }
 
     /// Both fakes: reset + keepEventsStreamOpen; the engine sees both hosts.
-    private func makeEngine(storage: InMemoryStorage, opener: SpyOpener = SpyOpener()) -> NativeEngine {
+    private func makeEngine(storage: InMemoryStorage, opener: SpyOpener = SpyOpener(),
+                            clock: ManualReconnectClock = ManualReconnectClock()) -> NativeEngine {
         for fake in [BridgeAFake.self, BridgeBFake.self] as [FakeBridgeURLProtocol.Type] {
             fake.reset()
             var script = fake.Script()
@@ -113,10 +127,37 @@ private struct WalletSimulator {
         BridgeAFake.failEventsConnection = false
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [BridgeAFake.self, BridgeBFake.self]
-        // ManualReconnectClock: the watchdog/cadence never tick in tests (determinism).
+        // ManualReconnectClock: the watchdog/cadence tick only when a test advances it (determinism).
         return NativeEngine(manifestUrl: "https://example.com/tonconnect-manifest.json",
                             storage: storage, opener: opener, sessionConfiguration: config,
-                            clock: ManualReconnectClock())
+                            clock: clock)
+    }
+
+    private static func clientID(_ url: URL?) -> String? {
+        url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "client_id" }?.value }
+    }
+
+    /// The /events requests this fake has seen (the failing first attempt included).
+    private static func eventsRequests(_ fake: FakeBridgeURLProtocol.Type) -> [URL] {
+        fake.recordedRequestURLs.filter { $0.path.contains("/events") }
+    }
+
+    /// Both subscriptions are live — waited for BEFORE any bridge answers. A
+    /// winner closes the losers at once, so an answer that outruns a loser's
+    /// start leaves that loser with no request at all (its gateway is closed
+    /// before `start()`, or its task is cancelled before the fake's
+    /// `startLoading()`); a test that needs every bridge's request must not
+    /// let anyone win until both are in.
+    private func waitForBothStreams() async -> Bool {
+        await waitUntil { BridgeAFake.liveEventStreamCount == 1 && BridgeBFake.liveEventStreamCount == 1 }
+    }
+
+    /// The wallet answers the pending connect through this fake's live stream,
+    /// encrypted to the client_id the fake saw.
+    private func answerConnect(through fake: FakeBridgeURLProtocol.Type, wallet: WalletSimulator) throws {
+        let clientId = try #require(Self.clientID(Self.eventsRequests(fake).last))
+        fake.pushFrame(id: "1", data: wallet.frame(Self.connectSuccessJSON, to: clientId))
     }
 
     /// A valid (or forged) connect-success on this fake's first subscription.
@@ -162,17 +203,26 @@ private struct WalletSimulator {
         let storage = InMemoryStorage()
         let wallet = WalletSimulator()
         let engine = makeEngine(storage: storage)
-        installConnectProvider(on: BridgeAFake.self, wallet: wallet)
-        // B is alive but silent (stream open, no frames) — only A will answer
-
-        _ = try await engine.connectUniversal(bridgeURLs: [Self.bridgeAUrl, Self.bridgeBUrl],
+        let race = Task {
+            try await engine.connectUniversal(bridgeURLs: [Self.bridgeAUrl, Self.bridgeBUrl],
                                               items: [.tonAddress(network: nil)])
+        }
+        defer { race.cancel() }
+        // B must be open before A answers: otherwise "B's stream is gone" would
+        // hold without B ever having had one to close.
+        try #require(await waitForBothStreams())
+        try answerConnect(through: BridgeAFake.self, wallet: wallet) // only A answers; B stays silent
 
+        guard case .success = try await race.value else {
+            Issue.record("expected success")
+            return
+        }
         let store = NativeSessionStore(storage: storage)
         let session = await pollSession(store) { $0 != nil }
         #expect(session?.bridgeUrl == Self.bridgeAUrl) // the winner is pinned 
-        // the losing gateway is closed: its live stream is taken down
+        // the losing gateway is closed: its live stream is taken down; the winner's stays
         #expect(await waitUntil { BridgeBFake.liveEventStreamCount == 0 })
+        #expect(BridgeAFake.liveEventStreamCount == 1)
         _ = engine
     }
 
@@ -218,25 +268,29 @@ private struct WalletSimulator {
         let storage = InMemoryStorage()
         let wallet = WalletSimulator()
         let engine = makeEngine(storage: storage)
-        installConnectProvider(on: BridgeAFake.self, wallet: wallet)
-        installConnectProvider(on: BridgeBFake.self, wallet: wallet)
-
-        _ = try await engine.connectUniversal(bridgeURLs: [Self.bridgeAUrl, Self.bridgeBUrl],
+        // Nobody answers until both bridges have their request: with a frame
+        // ready at startLoading, the first bridge used to win and close the other
+        // before its request existed (reproduced by delaying B's start).
+        let race = Task {
+            try await engine.connectUniversal(bridgeURLs: [Self.bridgeAUrl, Self.bridgeBUrl],
                                               items: [.tonAddress(network: nil)])
-
-        func clientID(_ url: URL?) -> String? {
-            url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?
-                .queryItems?.first { $0.name == "client_id" }?.value }
         }
-        // The race is won by bridge A's frame — bridge B's GET may not have made
-        // it into recordedRequestURLs yet; wait with a ceiling, don't assert immediately.
-        #expect(await waitUntil {
-            !BridgeAFake.recordedRequestURLs.isEmpty && !BridgeBFake.recordedRequestURLs.isEmpty
-        })
-        let idA = clientID(BridgeAFake.recordedRequestURLs.first)
-        let idB = clientID(BridgeBFake.recordedRequestURLs.first)
+        defer { race.cancel() }
+        try #require(await waitForBothStreams())
+
+        let idA = Self.clientID(Self.eventsRequests(BridgeAFake.self).first)
+        let idB = Self.clientID(Self.eventsRequests(BridgeBFake.self).first)
         #expect(idA != nil)
         #expect(idA == idB) // one badge for every door
+
+        // ...and it is the id the connection is made under.
+        try answerConnect(through: BridgeAFake.self, wallet: wallet)
+        guard case .success = try await race.value else {
+            Issue.record("expected success")
+            return
+        }
+        let session = await pollSession(NativeSessionStore(storage: storage)) { $0 != nil }
+        #expect(session?.sessionId == idA)
         _ = engine
     }
 
@@ -273,6 +327,82 @@ private struct WalletSimulator {
         }
         #expect(result == "boc-fake")
         #expect(id == "1") // the new session's first RPC — the monotonic counter from the store
+    }
+
+    // MARK: - upstream sdk 5.0.2 (61690d94): a retried bridge that wins keeps its stream
+
+    /// Upstream bug: the retry of a bridge's failed first attempt closed any
+    /// bridge no longer in the pending list — including the one the wallet had
+    /// just answered through — and nothing reopened it. Here the retry lives in
+    /// the gateway itself and only checks that gateway's own `isClosed`; the
+    /// engine closes losers, never the winner. This pins that: after the win, no
+    /// reconnect is scheduled, the stream stays the one the retry opened, and RPC
+    /// works over it.
+    @Test func testBridgeThatWinsAfterAFailedFirstAttemptKeepsItsStream() async throws {
+        let storage = InMemoryStorage()
+        let wallet = WalletSimulator()
+        let clock = ManualReconnectClock()
+        let engine = makeEngine(storage: storage, clock: clock)
+        BridgeAFake.failEventsConnection = true // A's first /events attempt fails
+        let race = Task {
+            try await engine.connectUniversal(bridgeURLs: [Self.bridgeAUrl, Self.bridgeBUrl],
+                                              items: [.tonAddress(network: nil)])
+        }
+        defer { race.cancel() }
+
+        // A's retry is scheduled (the 2s step), B is open and silent.
+        try #require(await waitUntil {
+            clock.requestedIntervals.contains(2.0) && BridgeBFake.liveEventStreamCount == 1
+        })
+        BridgeAFake.failEventsConnection = false
+        clock.advance(by: 2) // the retry runs and opens A's stream
+        try #require(await waitUntil { BridgeAFake.liveEventStreamCount == 1 })
+        #expect(Self.eventsRequests(BridgeAFake.self).count == 2) // the failed attempt + the retry
+
+        // The wallet answers through A's retried stream: A wins.
+        try answerConnect(through: BridgeAFake.self, wallet: wallet)
+        guard case .success = try await race.value else {
+            Issue.record("expected success through the retried bridge")
+            return
+        }
+        let store = NativeSessionStore(storage: storage)
+        let session = await pollSession(store) { $0 != nil }
+        #expect(session?.bridgeUrl == Self.bridgeAUrl)
+        let clientId = try #require(session?.sessionId)
+        #expect(await waitUntil { BridgeBFake.liveEventStreamCount == 0 }) // the loser is closed
+
+        // More than one full reconnect interval (2s, then 5s) passes. Every
+        // reconnect goes through this clock, so a retry left pending by the
+        // failed attempt would run here; the watchdog (30s) stays far off.
+        clock.advance(by: 2)
+        clock.advance(by: 5)
+
+        // RPC round-trip over A: the wallet decrypts the POST and answers on A's stream.
+        BridgeAFake.messageHandler = { _, body in
+            guard let decrypted = wallet.decryptRPCBody(body, from: clientId),
+                  let data = decrypted.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let id = object["id"] as? String else { return }
+            let responseJSON = "{\"result\":\"boc-fake\",\"id\":\"\(id)\"}"
+            BridgeAFake.pushFrame(id: "10", data: wallet.frame(responseJSON, to: clientId))
+        }
+        let response = try await within(2_000_000_000) {
+            try await engine.sendTransaction(
+                SendTransactionPayload(validUntil: nil, network: nil, from: nil, messages: []))
+        }
+        guard case .success(let result, _) = try #require(response, "no answer over A: its stream is gone") else {
+            Issue.record("expected WalletResponse.success, got \(String(describing: response))")
+            return
+        }
+        #expect(result == "boc-fake")
+
+        // Still the very stream the retry opened: exactly one live stream on A,
+        // no further /events request, and no reconnect requested after the first 2s step.
+        #expect(BridgeAFake.liveEventStreamCount == 1)
+        #expect(BridgeBFake.liveEventStreamCount == 0)
+        #expect(Self.eventsRequests(BridgeAFake.self).count == 2)
+        #expect(clock.requestedIntervals.filter { $0 < 30 } == [2.0])
+        _ = engine
     }
 
     // MARK: - code-review fix 
