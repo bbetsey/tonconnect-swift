@@ -2344,6 +2344,7 @@
     DISCONNECT_ERROR_CODES: () => DISCONNECT_ERROR_CODES,
     FetchWalletsError: () => FetchWalletsError,
     LocalstorageNotFoundError: () => LocalstorageNotFoundError,
+    MethodNotSupportedError: () => MethodNotSupportedError,
     ParseHexError: () => ParseHexError,
     SEND_TRANSACTION_ERROR_CODES: () => SEND_TRANSACTION_ERROR_CODES,
     SIGN_DATA_ERROR_CODES: () => SIGN_DATA_ERROR_CODES,
@@ -2360,6 +2361,7 @@
     WalletNotConnectedError: () => WalletNotConnectedError,
     WalletNotInjectedError: () => WalletNotInjectedError,
     WalletNotSupportFeatureError: () => WalletNotSupportFeatureError,
+    WalletTransportError: () => WalletTransportError,
     WalletWrongNetworkError: () => WalletWrongNetworkError,
     WalletsListManager: () => WalletsListManager,
     WrongAddressError: () => WrongAddressError,
@@ -2367,6 +2369,8 @@
     concatUint8Arrays: () => concatUint8Arrays,
     createConnectionCompletedEvent: () => createConnectionCompletedEvent,
     createConnectionErrorEvent: () => createConnectionErrorEvent,
+    createConnectionInitiatedEvent: () => createConnectionInitiatedEvent,
+    createConnectionLinkGeneratedEvent: () => createConnectionLinkGeneratedEvent,
     createConnectionRestoringCompletedEvent: () => createConnectionRestoringCompletedEvent,
     createConnectionRestoringErrorEvent: () => createConnectionRestoringErrorEvent,
     createConnectionRestoringStartedEvent: () => createConnectionRestoringStartedEvent,
@@ -2383,20 +2387,29 @@
     createTransactionSigningFailedEvent: () => createTransactionSigningFailedEvent,
     createVersionInfo: () => createVersionInfo,
     createWalletModalOpenedEvent: () => createWalletModalOpenedEvent,
+    createWalletPreselectedEvent: () => createWalletPreselectedEvent,
+    createWalletSelectedEvent: () => createWalletSelectedEvent,
     decodeEmbeddedRequestParam: () => decodeEmbeddedRequestParam,
     decodeTelegramUrlParameters: () => decodeTelegramUrlParameters,
     decodeWireEmbeddedRequest: () => decodeWireEmbeddedRequest,
     default: () => TonConnect,
+    describeWalletConnectionSource: () => describeWalletConnectionSource,
     enableQaMode: () => enableQaMode,
     encodeTelegramUrlParameters: () => encodeTelegramUrlParameters,
+    getTgUser: () => getTgUser,
+    getTmaPlatform: () => getTmaPlatform,
+    getTmaWebAppVersion: () => getTmaWebAppVersion,
     hasItems: () => hasItems,
     hasMessages: () => hasMessages,
     hexToByteArray: () => hexToByteArray,
     initializeWalletConnect: () => initializeWalletConnect,
     isConnectUrl: () => isConnectUrl,
+    isInTMA: () => isInTMA,
+    isInTelegramBrowser: () => isInTelegramBrowser,
     isNode: () => isNode,
     isQaModeEnabled: () => isQaModeEnabled,
     isTelegramUrl: () => isTelegramUrl,
+    isTmaPlatform: () => isTmaPlatform,
     isWalletConnectInitialized: () => isWalletConnectInitialized,
     isWalletInfoCurrentlyEmbedded: () => isWalletInfoCurrentlyEmbedded,
     isWalletInfoCurrentlyInjected: () => isWalletInfoCurrentlyInjected,
@@ -2814,186 +2827,222 @@
     }
     constructor(message, options) {
       super(message, options);
-      this.message = `${_TonConnectError.prefix} ${this.constructor.name}${this.info ? ": " + this.info : ""}${message ? "\n" + message : ""}`;
-      Object.setPrototypeOf(this, _TonConnectError.prototype);
+      Object.setPrototypeOf(this, new.target.prototype);
+      const name = errorNameOf(new.target);
+      Object.defineProperty(this, "name", {
+        value: name,
+        writable: true,
+        configurable: true,
+        enumerable: false
+      });
+      if (options === null || options === void 0 ? void 0 : options.walletError) {
+        Object.defineProperty(this, "walletError", {
+          value: options.walletError,
+          writable: false,
+          configurable: true,
+          enumerable: false
+        });
+      }
+      this.message = `${_TonConnectError.prefix} ${name}${this.info ? ": " + this.info : ""}${message ? "\n" + message : ""}`;
     }
   };
   TonConnectError.prefix = "[TON_CONNECT_SDK_ERROR]";
-  var DappMetadataError = class _DappMetadataError extends TonConnectError {
+  TonConnectError.errorName = "TonConnectError";
+  function errorNameOf(ErrorClass) {
+    return Object.prototype.hasOwnProperty.call(ErrorClass, "errorName") ? ErrorClass.errorName : ErrorClass.name;
+  }
+  var DappMetadataError = class extends TonConnectError {
     get info() {
       return "Passed DappMetadata is in incorrect format.";
     }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _DappMetadataError.prototype);
-    }
   };
-  var ManifestContentErrorError = class _ManifestContentErrorError extends TonConnectError {
+  DappMetadataError.errorName = "DappMetadataError";
+  var ManifestContentErrorError = class extends TonConnectError {
     get info() {
       return "Passed `tonconnect-manifest.json` contains errors. Check format of your manifest. See more https://github.com/ton-connect/docs/blob/main/requests-responses.md#app-manifest";
     }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _ManifestContentErrorError.prototype);
-    }
   };
-  var ManifestNotFoundError = class _ManifestNotFoundError extends TonConnectError {
+  ManifestContentErrorError.errorName = "ManifestContentErrorError";
+  var ManifestNotFoundError = class extends TonConnectError {
     get info() {
       return "Manifest not found. Make sure you added `tonconnect-manifest.json` to the root of your app or passed correct manifestUrl. See more https://github.com/ton-connect/docs/blob/main/requests-responses.md#app-manifest";
     }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _ManifestNotFoundError.prototype);
-    }
   };
-  var WalletAlreadyConnectedError = class _WalletAlreadyConnectedError extends TonConnectError {
+  ManifestNotFoundError.errorName = "ManifestNotFoundError";
+  var WalletAlreadyConnectedError = class extends TonConnectError {
     get info() {
       return "Wallet connection called but wallet already connected. To avoid the error, disconnect the wallet before doing a new connection.";
     }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _WalletAlreadyConnectedError.prototype);
-    }
   };
-  var WalletNotConnectedError = class _WalletNotConnectedError extends TonConnectError {
+  WalletAlreadyConnectedError.errorName = "WalletAlreadyConnectedError";
+  var WalletNotConnectedError = class extends TonConnectError {
     get info() {
       return "Send transaction or other protocol methods called while wallet is not connected.";
     }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _WalletNotConnectedError.prototype);
-    }
   };
-  var WalletNotInjectedError = class _WalletNotInjectedError extends TonConnectError {
+  WalletNotConnectedError.errorName = "WalletNotConnectedError";
+  var WalletNotInjectedError = class extends TonConnectError {
     get info() {
       return "There is an attempt to connect to the injected wallet while it is not exists in the webpage.";
     }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _WalletNotInjectedError.prototype);
-    }
   };
-  var WalletNotSupportFeatureError = class _WalletNotSupportFeatureError extends TonConnectError {
+  WalletNotInjectedError.errorName = "WalletNotInjectedError";
+  var WalletNotSupportFeatureError = class extends TonConnectError {
     get info() {
       return "Wallet doesn't support requested feature method.";
     }
     constructor(message, options) {
       super(message, options);
-      Object.setPrototypeOf(this, _WalletNotSupportFeatureError.prototype);
     }
   };
-  var WalletMissingRequiredFeaturesError = class _WalletMissingRequiredFeaturesError extends TonConnectError {
+  WalletNotSupportFeatureError.errorName = "WalletNotSupportFeatureError";
+  var WalletMissingRequiredFeaturesError = class extends TonConnectError {
     get info() {
       return "Missing required features. You need to update your wallet.";
     }
     constructor(message, options) {
       super(message, options);
-      Object.setPrototypeOf(this, _WalletMissingRequiredFeaturesError.prototype);
     }
   };
-  var WalletWrongNetworkError = class _WalletWrongNetworkError extends TonConnectError {
+  WalletMissingRequiredFeaturesError.errorName = "WalletMissingRequiredFeaturesError";
+  var WalletWrongNetworkError = class extends TonConnectError {
     constructor(message, options) {
       super(message, options);
-      this.name = "WalletWrongNetworkError";
-      Object.setPrototypeOf(this, _WalletWrongNetworkError.prototype);
     }
   };
-  function hasItems(req) {
-    return "items" in req && Array.isArray(req.items);
-  }
-  function hasMessages(req) {
-    return "messages" in req && Array.isArray(req.messages);
-  }
+  WalletWrongNetworkError.errorName = "WalletWrongNetworkError";
+  var WalletTransportError = class extends TonConnectError {
+    get info() {
+      return "Request to the wallet failed without a TON Connect response.";
+    }
+  };
+  WalletTransportError.errorName = "WalletTransportError";
   function isWalletConnectionSourceJS(value) {
     return "jsBridgeKey" in value;
   }
   function isWalletConnectionSourceWalletConnect(value) {
     return "type" in value && value.type === "wallet-connect";
   }
-  var UserRejectsError = class _UserRejectsError extends TonConnectError {
+  function describeWalletConnectionSource(source, isInsideWalletBrowser) {
+    if (Array.isArray(source)) {
+      return { kind: "http-any-wallet" };
+    }
+    if (isWalletConnectionSourceJS(source)) {
+      return {
+        kind: isInsideWalletBrowser(source.jsBridgeKey) ? "js-embedded" : "js-injected",
+        jsBridgeKey: source.jsBridgeKey
+      };
+    }
+    if (isWalletConnectionSourceWalletConnect(source)) {
+      return { kind: "wallet-connect" };
+    }
+    return { kind: "http-specific-wallet", bridgeUrl: source.bridgeUrl };
+  }
+  function isWalletInfoCurrentlyInjected(value) {
+    return isWalletInfoInjectable(value) && value.injected;
+  }
+  function isWalletInfoCurrentlyEmbedded(value) {
+    return isWalletInfoCurrentlyInjected(value) && value.embedded;
+  }
+  function isWalletInfoInjectable(value) {
+    return "jsBridgeKey" in value;
+  }
+  function isWalletInfoRemote(value) {
+    return "bridgeUrl" in value;
+  }
+  function isWalletInfoInjected(value) {
+    return "jsBridgeKey" in value;
+  }
+  function hasItems(req) {
+    return "items" in req && Array.isArray(req.items);
+  }
+  function hasMessages(req) {
+    return "messages" in req && Array.isArray(req.messages);
+  }
+  var UserRejectsError = class extends TonConnectError {
     get info() {
       return "User rejects the action in the wallet.";
     }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _UserRejectsError.prototype);
-    }
   };
-  var BadRequestError = class _BadRequestError extends TonConnectError {
+  UserRejectsError.errorName = "UserRejectsError";
+  var BadRequestError = class extends TonConnectError {
     get info() {
       return "Request to the wallet contains errors.";
     }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _BadRequestError.prototype);
+  };
+  BadRequestError.errorName = "BadRequestError";
+  var MethodNotSupportedError = class extends TonConnectError {
+    get info() {
+      return "Wallet does not support the requested method.";
     }
   };
-  var UnknownAppError = class _UnknownAppError extends TonConnectError {
+  MethodNotSupportedError.errorName = "MethodNotSupportedError";
+  var UnknownAppError = class extends TonConnectError {
     get info() {
       return "App tries to send rpc request to the injected wallet while not connected.";
     }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _UnknownAppError.prototype);
-    }
   };
-  var LocalstorageNotFoundError = class _LocalstorageNotFoundError extends TonConnectError {
-    get info() {
-      return "Storage was not specified in the `DappMetadata` and default `localStorage` was not detected in the environment.";
-    }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _LocalstorageNotFoundError.prototype);
-    }
+  UnknownAppError.errorName = "UnknownAppError";
+  var UnknownError = class extends TonConnectError {
   };
-  var FetchWalletsError = class _FetchWalletsError extends TonConnectError {
-    get info() {
-      return "An error occurred while fetching the wallets list.";
-    }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _FetchWalletsError.prototype);
-    }
+  UnknownError.errorName = "UnknownError";
+  var normalizedPayloads = /* @__PURE__ */ new WeakSet();
+  var attachedErrors = /* @__PURE__ */ new WeakMap();
+  function markNormalized(payload) {
+    normalizedPayloads.add(payload);
+  }
+  function isNormalized(payload) {
+    return normalizedPayloads.has(payload);
+  }
+  function attachError(payload, error) {
+    attachedErrors.set(payload, error);
+  }
+  function attachedErrorOf(payload) {
+    return attachedErrors.get(payload);
+  }
+  var RPC_WALLET_ERRORS = {
+    [SEND_TRANSACTION_ERROR_CODES.UNKNOWN_ERROR]: UnknownError,
+    [SEND_TRANSACTION_ERROR_CODES.BAD_REQUEST_ERROR]: BadRequestError,
+    [SEND_TRANSACTION_ERROR_CODES.UNKNOWN_APP_ERROR]: UnknownAppError,
+    [SEND_TRANSACTION_ERROR_CODES.USER_REJECTS_ERROR]: UserRejectsError,
+    [SEND_TRANSACTION_ERROR_CODES.METHOD_NOT_SUPPORTED]: MethodNotSupportedError
   };
-  var WrongAddressError = class _WrongAddressError extends TonConnectError {
-    get info() {
-      return "Passed address is in incorrect format.";
-    }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _WrongAddressError.prototype);
-    }
-  };
-  var ParseHexError = class _ParseHexError extends TonConnectError {
-    get info() {
-      return "Passed hex is in incorrect format.";
-    }
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _ParseHexError.prototype);
-    }
-  };
-  var UnknownError = class _UnknownError extends TonConnectError {
-    constructor(...args) {
-      super(...args);
-      Object.setPrototypeOf(this, _UnknownError.prototype);
-    }
-  };
-  var connectEventErrorsCodes = {
+  var CONNECT_WALLET_ERRORS = {
     [CONNECT_EVENT_ERROR_CODES.UNKNOWN_ERROR]: UnknownError,
-    [CONNECT_EVENT_ERROR_CODES.USER_REJECTS_ERROR]: UserRejectsError,
     [CONNECT_EVENT_ERROR_CODES.BAD_REQUEST_ERROR]: BadRequestError,
-    [CONNECT_EVENT_ERROR_CODES.UNKNOWN_APP_ERROR]: UnknownAppError,
     [CONNECT_EVENT_ERROR_CODES.MANIFEST_NOT_FOUND_ERROR]: ManifestNotFoundError,
-    [CONNECT_EVENT_ERROR_CODES.MANIFEST_CONTENT_ERROR]: ManifestContentErrorError
+    [CONNECT_EVENT_ERROR_CODES.MANIFEST_CONTENT_ERROR]: ManifestContentErrorError,
+    [CONNECT_EVENT_ERROR_CODES.UNKNOWN_APP_ERROR]: UnknownAppError,
+    [CONNECT_EVENT_ERROR_CODES.USER_REJECTS_ERROR]: UserRejectsError,
+    [CONNECT_EVENT_ERROR_CODES.METHOD_NOT_SUPPORTED]: MethodNotSupportedError
   };
+  function codesOf(table) {
+    return new Set(Object.keys(table).map(Number));
+  }
+  var RPC_WALLET_ERROR_CODES = codesOf(RPC_WALLET_ERRORS);
+  var CONNECT_WALLET_ERROR_CODES = codesOf(CONNECT_WALLET_ERRORS);
+  function walletResponseToError(error, table, context = {}) {
+    var _a, _b;
+    const attached = attachedErrorOf(error);
+    if (attached) {
+      return attached;
+    }
+    const walletError = { code: error.code, message: (_a = error.message) !== null && _a !== void 0 ? _a : "" };
+    if (error.data !== void 0) {
+      walletError.data = error.data;
+    }
+    if (context.responseId !== void 0) {
+      walletError.responseId = context.responseId;
+    }
+    if (isNormalized(error)) {
+      walletError.normalized = true;
+    }
+    const ErrorClass = (_b = table[error.code]) !== null && _b !== void 0 ? _b : UnknownError;
+    return new ErrorClass(error.message, { walletError });
+  }
   var ConnectErrorsParser = class {
     parseError(error) {
-      let ErrorConstructor = UnknownError;
-      if (error.code in connectEventErrorsCodes) {
-        ErrorConstructor = connectEventErrorsCodes[error.code] || UnknownError;
-      }
-      return new ErrorConstructor(error.message);
+      return walletResponseToError(error, CONNECT_WALLET_ERRORS);
     }
   };
   var connectErrorsParser = new ConnectErrorsParser();
@@ -3002,12 +3051,10 @@
       return "error" in response;
     }
   };
-  var sendTransactionErrors = {
-    [SEND_TRANSACTION_ERROR_CODES.UNKNOWN_ERROR]: UnknownError,
-    [SEND_TRANSACTION_ERROR_CODES.USER_REJECTS_ERROR]: UserRejectsError,
-    [SEND_TRANSACTION_ERROR_CODES.BAD_REQUEST_ERROR]: BadRequestError,
-    [SEND_TRANSACTION_ERROR_CODES.UNKNOWN_APP_ERROR]: UnknownAppError
-  };
+  function responseIdOf(response) {
+    const id = response.id;
+    return id === void 0 || id === null ? void 0 : String(id);
+  }
   var SendTransactionParser = class extends RpcParser {
     convertToRpcRequest(request) {
       return {
@@ -3016,11 +3063,9 @@
       };
     }
     parseAndThrowError(response) {
-      let ErrorConstructor = UnknownError;
-      if (response.error.code in sendTransactionErrors) {
-        ErrorConstructor = sendTransactionErrors[response.error.code] || UnknownError;
-      }
-      throw new ErrorConstructor(response.error.message);
+      throw walletResponseToError(response.error, RPC_WALLET_ERRORS, {
+        responseId: responseIdOf(response)
+      });
     }
     convertFromRpcResponse(rpcResponse) {
       return {
@@ -3029,12 +3074,6 @@
     }
   };
   var sendTransactionParser = new SendTransactionParser();
-  var signDataErrors = {
-    [SIGN_DATA_ERROR_CODES.UNKNOWN_ERROR]: UnknownError,
-    [SIGN_DATA_ERROR_CODES.USER_REJECTS_ERROR]: UserRejectsError,
-    [SIGN_DATA_ERROR_CODES.BAD_REQUEST_ERROR]: BadRequestError,
-    [SIGN_DATA_ERROR_CODES.UNKNOWN_APP_ERROR]: UnknownAppError
-  };
   var SignDataParser = class extends RpcParser {
     convertToRpcRequest(payload) {
       return {
@@ -3043,23 +3082,15 @@
       };
     }
     parseAndThrowError(response) {
-      let ErrorConstructor = UnknownError;
-      if (response.error.code in signDataErrors) {
-        ErrorConstructor = signDataErrors[response.error.code] || UnknownError;
-      }
-      throw new ErrorConstructor(response.error.message);
+      throw walletResponseToError(response.error, RPC_WALLET_ERRORS, {
+        responseId: responseIdOf(response)
+      });
     }
     convertFromRpcResponse(rpcResponse) {
       return rpcResponse.result;
     }
   };
   var signDataParser = new SignDataParser();
-  var signMessageErrors = {
-    [SIGN_MESSAGE_ERROR_CODES.UNKNOWN_ERROR]: UnknownError,
-    [SIGN_MESSAGE_ERROR_CODES.USER_REJECTS_ERROR]: UserRejectsError,
-    [SIGN_MESSAGE_ERROR_CODES.BAD_REQUEST_ERROR]: BadRequestError,
-    [SIGN_MESSAGE_ERROR_CODES.UNKNOWN_APP_ERROR]: UnknownAppError
-  };
   var SignMessageParser = class extends RpcParser {
     convertToRpcRequest(request) {
       return {
@@ -3068,11 +3099,9 @@
       };
     }
     parseAndThrowError(response) {
-      let ErrorConstructor = UnknownError;
-      if (response.error.code in signMessageErrors) {
-        ErrorConstructor = signMessageErrors[response.error.code] || UnknownError;
-      }
-      throw new ErrorConstructor(response.error.message);
+      throw walletResponseToError(response.error, RPC_WALLET_ERRORS, {
+        responseId: responseIdOf(response)
+      });
     }
     convertFromRpcResponse(rpcResponse) {
       return {
@@ -3134,6 +3163,30 @@
   function decodeTelegramUrlParameters(parameters) {
     return parameters.replaceAll("--", "%").replaceAll("__", "=").replaceAll("-", "&").replaceAll("%5F", "_").replaceAll("%2D", "-").replaceAll("%2E", ".");
   }
+  var LocalstorageNotFoundError = class extends TonConnectError {
+    get info() {
+      return "Storage was not specified in the `DappMetadata` and default `localStorage` was not detected in the environment.";
+    }
+  };
+  LocalstorageNotFoundError.errorName = "LocalstorageNotFoundError";
+  var FetchWalletsError = class extends TonConnectError {
+    get info() {
+      return "An error occurred while fetching the wallets list.";
+    }
+  };
+  FetchWalletsError.errorName = "FetchWalletsError";
+  var WrongAddressError = class extends TonConnectError {
+    get info() {
+      return "Passed address is in incorrect format.";
+    }
+  };
+  WrongAddressError.errorName = "WrongAddressError";
+  var ParseHexError = class extends TonConnectError {
+    get info() {
+      return "Passed hex is in incorrect format.";
+    }
+  };
+  ParseHexError.errorName = "ParseHexError";
   function delay(timeout2, options) {
     return __awaiter(this, void 0, void 0, function* () {
       return new Promise((resolve, reject) => {
@@ -3217,6 +3270,7 @@
     let currentPromise = null;
     let currentSignal = null;
     let abortController = null;
+    let disposals = 0;
     const create = (signal, ...args) => __awaiter(this, void 0, void 0, function* () {
       currentSignal = signal !== null && signal !== void 0 ? signal : null;
       abortController === null || abortController === void 0 ? void 0 : abortController.abort();
@@ -3240,6 +3294,7 @@
     };
     const dispose = () => __awaiter(this, void 0, void 0, function* () {
       try {
+        disposals++;
         const resource = currentResource;
         currentResource = null;
         const promise = currentPromise;
@@ -3260,8 +3315,9 @@
       const promise = currentPromise;
       const args = currentArgs;
       const signal = currentSignal;
+      const disposalsBefore = disposals;
       yield delay(delayMs);
-      if (resource === currentResource && promise === currentPromise && args === currentArgs && signal === currentSignal) {
+      if (disposalsBefore === disposals && resource === currentResource && promise === currentPromise && args === currentArgs && signal === currentSignal) {
         return yield create(currentSignal, ...args !== null && args !== void 0 ? args : []);
       }
       throw new TonConnectError("Resource recreation was aborted by a new resource creation");
@@ -3273,6 +3329,9 @@
       recreate
     };
   }
+  var TimeoutError = class extends TonConnectError {
+  };
+  TimeoutError.errorName = "TimeoutError";
   function timeout(fn, options) {
     const timeout2 = options === null || options === void 0 ? void 0 : options.timeout;
     const signal = options === null || options === void 0 ? void 0 : options.signal;
@@ -3285,15 +3344,15 @@
       let timeoutId;
       if (typeof timeout2 !== "undefined") {
         timeoutId = setTimeout(() => {
+          reject(new TimeoutError(`Timeout after ${timeout2}ms`));
           abortController.abort();
-          reject(new TonConnectError(`Timeout after ${timeout2}ms`));
         }, timeout2);
       }
       abortController.signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new TonConnectError("Operation aborted"));
       }, { once: true });
-      const deferOptions = { timeout: timeout2, abort: abortController.signal };
+      const deferOptions = { timeout: timeout2, signal: abortController.signal };
       yield fn((...args) => {
         clearTimeout(timeoutId);
         resolve(...args);
@@ -3311,10 +3370,6 @@
     get isClosed() {
       const eventSource = this.eventSource.current();
       return (eventSource === null || eventSource === void 0 ? void 0 : eventSource.readyState) !== EventSource.OPEN;
-    }
-    get isConnecting() {
-      const eventSource = this.eventSource.current();
-      return (eventSource === null || eventSource === void 0 ? void 0 : eventSource.readyState) === EventSource.CONNECTING;
     }
     constructor(storage, bridgeUrl, sessionId, listener, errorsListener, analyticsManager) {
       this.bridgeUrl = bridgeUrl;
@@ -3343,6 +3398,7 @@
       }), (resource) => __awaiter(this, void 0, void 0, function* () {
         resource.close();
       }));
+      this.connectFailureListener = null;
       this.bridgeGatewayStorage = new HttpBridgeGatewayStorage(storage, bridgeUrl);
       this.analytics = analyticsManager === null || analyticsManager === void 0 ? void 0 : analyticsManager.scoped({
         bridge_url: bridgeUrl,
@@ -3425,6 +3481,15 @@
     setErrorsListener(errorsListener) {
       this.errorsListener = errorsListener;
     }
+    /**
+     * Sets the listener called each time the event source reports an error while no stream is
+     * open: a first attempt that fails, a stream that drops, a reconnect that fails. An attempt
+     * that only misses its opening deadline is not reported. The gateway goes on reconnecting by
+     * itself; the call only says the bridge is not reachable now.
+     */
+    setConnectFailureListener(listener) {
+      this.connectFailureListener = listener;
+    }
     post(url, body, signal) {
       return __awaiter(this, void 0, void 0, function* () {
         const response = yield fetch(url, {
@@ -3440,10 +3505,7 @@
     }
     errorsHandler(eventSource, e) {
       return __awaiter(this, void 0, void 0, function* () {
-        if (this.isConnecting) {
-          eventSource.close();
-          throw new TonConnectError("Bridge error, failed to connect");
-        }
+        var _a;
         if (this.isReady) {
           try {
             this.errorsListener(e);
@@ -3453,8 +3515,20 @@
         }
         if (this.isClosed) {
           eventSource.close();
-          logDebug(`Bridge reconnecting, ${this.defaultReconnectDelay}ms delay`);
-          return yield this.eventSource.recreate(this.defaultReconnectDelay);
+          try {
+            (_a = this.connectFailureListener) === null || _a === void 0 ? void 0 : _a.call(this);
+          } catch (e2) {
+          }
+          for (; ; ) {
+            logDebug(`Bridge reconnecting, ${this.defaultReconnectDelay}ms delay`);
+            try {
+              return yield this.eventSource.recreate(this.defaultReconnectDelay);
+            } catch (err) {
+              if (!(err instanceof TimeoutError)) {
+                throw err;
+              }
+            }
+          }
         }
         throw new TonConnectError("Bridge error, unknown state");
       });
@@ -3486,7 +3560,6 @@
   function createEventSource(config) {
     return __awaiter(this, void 0, void 0, function* () {
       return yield timeout((resolve, reject, deferOptions) => __awaiter(this, void 0, void 0, function* () {
-        var _a;
         const abortController = createAbortController(deferOptions.signal);
         const signal = abortController.signal;
         if (signal.aborted) {
@@ -3542,7 +3615,7 @@
           }
           config.messageHandler(event);
         };
-        (_a = config.signal) === null || _a === void 0 ? void 0 : _a.addEventListener("abort", () => {
+        signal.addEventListener("abort", () => {
           eventSource.close();
           reject(new TonConnectError("Bridge connection aborted"));
         });
@@ -3712,7 +3785,9 @@
         if (isPendingConnectionHttp(connection)) {
           return new _BridgeProvider(storage, connection.connectionSource, analyticsManager);
         }
-        return new _BridgeProvider(storage, { bridgeUrl: connection.session.bridgeUrl }, analyticsManager);
+        const provider = new _BridgeProvider(storage, { bridgeUrl: connection.session.bridgeUrl }, analyticsManager);
+        provider.walletAppName = connection.walletAppName;
+        return provider;
       });
     }
     constructor(connectionStorage, walletConnectionSource, analyticsManager) {
@@ -3724,6 +3799,7 @@
       this.standardUniversalLink = "tc://";
       this.pendingRequests = /* @__PURE__ */ new Map();
       this.session = null;
+      this.remoteWallets = [];
       this.gateway = null;
       this.pendingGateways = [];
       this.listeners = [];
@@ -3732,6 +3808,20 @@
       this.maxUrlLength = 1024;
       this.optionalOpenGateways = 3;
       this.analytics = (_a = this.analyticsManager) === null || _a === void 0 ? void 0 : _a.scoped();
+      void this.connectionStorage.getRemoteWallets().then((wallets) => {
+        this.remoteWallets = wallets;
+      });
+    }
+    /**
+     * Names the wallets-list entry that answered on `bridgeUrl`: the one the wallet reports itself
+     * as, else the one the user picked, else the only entry on that bridge.
+     */
+    identifyConnectedWallet(bridgeUrl, deviceAppName) {
+      var _a, _b, _c;
+      const walletsOnBridge = this.remoteWallets.filter((wallet) => wallet.bridgeUrl === bridgeUrl);
+      const source = this.walletConnectionSource;
+      const pickedWallet = Array.isArray(source) ? void 0 : walletsOnBridge.find((wallet) => wallet.universalLink === source.universalLink);
+      return (_c = (_b = (_a = walletsOnBridge.find((wallet) => wallet.appName === deviceAppName)) !== null && _a !== void 0 ? _a : pickedWallet) !== null && _b !== void 0 ? _b : walletsOnBridge.length === 1 ? walletsOnBridge[0] : void 0) === null || _c === void 0 ? void 0 : _c.appName;
     }
     connect(message, options) {
       var _a, _b, _c, _d;
@@ -3824,7 +3914,7 @@
         if (abortController.signal.aborted) {
           return;
         }
-        this.listeners.forEach((listener) => listener(Object.assign(Object.assign({}, storedConnection.connectEvent), { traceId })));
+        this.listeners.forEach((listener) => listener(Object.assign(Object.assign({}, storedConnection.connectEvent), { traceId, restored: true })));
         try {
           yield callForSuccess((options2) => this.gateway.registerSession({
             openingDeadlineMS,
@@ -4030,6 +4120,7 @@
     }
     updateSession(connectEvent, walletPublicKey) {
       return __awaiter(this, void 0, void 0, function* () {
+        var _a;
         this.session = Object.assign(Object.assign({}, this.session), { walletPublicKey });
         const tonAddrItem = connectEvent.payload.items.find((item) => item.name === "ton_addr");
         const connectEventToSave = Object.assign(Object.assign({}, connectEvent), { payload: Object.assign(Object.assign({}, connectEvent.payload), { items: [tonAddrItem] }) });
@@ -4038,7 +4129,8 @@
           session: this.session,
           lastWalletEventId: connectEvent.id,
           connectEvent: connectEventToSave,
-          nextRpcRequestId: 0
+          nextRpcRequestId: 0,
+          walletAppName: (_a = this.identifyConnectedWallet(this.session.bridgeUrl, connectEvent.payload.device.appName)) !== null && _a !== void 0 ? _a : this.walletAppName
         });
       });
     }
@@ -4062,21 +4154,25 @@
             return gateway;
           });
           const gatewaysToWaitFor = Math.max(this.pendingGateways.length - this.optionalOpenGateways, 1);
-          yield waitForSome(this.pendingGateways.map((bridge) => callForSuccess((_options) => {
-            var _a2;
-            if (!this.pendingGateways.some((item) => item === bridge)) {
-              return bridge.close();
-            }
-            return bridge.registerSession({
-              openingDeadlineMS: (_a2 = options === null || options === void 0 ? void 0 : options.openingDeadlineMS) !== null && _a2 !== void 0 ? _a2 : this.defaultOpeningDeadlineMS,
-              signal: _options.signal,
-              traceId
+          yield waitForSome(this.pendingGateways.map((bridge) => {
+            const failedToConnect = new Promise((resolve) => bridge.setConnectFailureListener(resolve));
+            const opened = callForSuccess((_options) => {
+              var _a2;
+              if (!this.pendingGateways.some((item) => item === bridge)) {
+                return Promise.resolve();
+              }
+              return bridge.registerSession({
+                openingDeadlineMS: (_a2 = options === null || options === void 0 ? void 0 : options.openingDeadlineMS) !== null && _a2 !== void 0 ? _a2 : this.defaultOpeningDeadlineMS,
+                signal: _options.signal,
+                traceId
+              });
+            }, {
+              attempts: Number.MAX_SAFE_INTEGER,
+              delayMs: this.defaultRetryTimeoutMS,
+              signal: options === null || options === void 0 ? void 0 : options.signal
             });
-          }, {
-            attempts: Number.MAX_SAFE_INTEGER,
-            delayMs: this.defaultRetryTimeoutMS,
-            signal: options === null || options === void 0 ? void 0 : options.signal
-          })), gatewaysToWaitFor);
+            return Promise.race([opened, failedToConnect]);
+          }), gatewaysToWaitFor);
           return;
         } else {
           if (this.gateway) {
@@ -4099,6 +4195,54 @@
       this.pendingGateways = [];
     }
   };
+  function walletErrorPayloadFrom(value) {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return void 0;
+    }
+    const source = value;
+    const code = source.code;
+    if (typeof code !== "number" || !Number.isSafeInteger(code)) {
+      return void 0;
+    }
+    const payload = {
+      code,
+      message: typeof source.message === "string" ? source.message : ""
+    };
+    if ("data" in source) {
+      payload.data = source.data;
+    }
+    return payload;
+  }
+  var CANONICAL_CODE = /^(0|[1-9][0-9]{0,2})$/;
+  function tagOf(value) {
+    return Object.prototype.toString.call(value);
+  }
+  function known(payload, knownCodes) {
+    return payload && knownCodes.has(payload.code) ? payload : void 0;
+  }
+  function legacyWalletErrorFrom(reason, knownCodes) {
+    try {
+      const tag = tagOf(reason);
+      if (tag === "[object DOMException]") {
+        return void 0;
+      }
+      if (typeof reason === "number") {
+        return Number.isSafeInteger(reason) ? known({ code: reason, message: "" }, knownCodes) : void 0;
+      }
+      if (tag === "[object Object]") {
+        const record = reason;
+        const source = tagOf(record.error) === "[object Object]" ? record.error : record;
+        return known(walletErrorPayloadFrom(source), knownCodes);
+      }
+      if (typeof reason === "object" && reason !== null) {
+        const message = reason.message;
+        return typeof message === "string" && CANONICAL_CODE.test(message) ? known({ code: Number(message), message }, knownCodes) : void 0;
+      }
+      return void 0;
+    } catch (_a) {
+      return void 0;
+    }
+  }
   function hasProperty(value, propertyKey) {
     return hasProperties(value, [propertyKey]);
   }
@@ -4229,6 +4373,761 @@
       return [];
     }
   }
+  var bounceableTag = 17;
+  var noBounceableTag = 81;
+  var testOnlyTag = 128;
+  function toUserFriendlyAddress(hexAddress, testOnly = false) {
+    const { wc, hex } = parseHexAddress(hexAddress);
+    let tag = noBounceableTag;
+    if (testOnly) {
+      tag |= testOnlyTag;
+    }
+    const addr = new Int8Array(34);
+    addr[0] = tag;
+    addr[1] = wc;
+    addr.set(hex, 2);
+    const addressWithChecksum = new Uint8Array(36);
+    addressWithChecksum.set(addr);
+    addressWithChecksum.set(crc16(addr), 34);
+    let addressBase64 = Base64.encode(addressWithChecksum);
+    return addressBase64.replace(/\+/g, "-").replace(/\//g, "_");
+  }
+  function isValidUserFriendlyAddress(address) {
+    try {
+      parseUserFriendlyAddress(address);
+      return true;
+    } catch (_a) {
+      return false;
+    }
+  }
+  function isValidRawAddress(address) {
+    try {
+      parseHexAddress(address);
+      return true;
+    } catch (_a) {
+      return false;
+    }
+  }
+  function toRawAddress({ wc, hex }) {
+    return `${wc}:${hex}`;
+  }
+  function parseUserFriendlyAddress(address) {
+    const base64 = address.replace(/-/g, "+").replace(/_/g, "/");
+    let decoded;
+    try {
+      decoded = Base64.decode(base64).toUint8Array();
+    } catch (_a) {
+      throw new WrongAddressError(`Invalid base64 encoding in address: ${address}`);
+    }
+    if (decoded.length !== 36) {
+      throw new WrongAddressError(`Invalid address length: ${address}`);
+    }
+    const addr = decoded.slice(0, 34);
+    const checksum = decoded.slice(34, 36);
+    const calculatedChecksum = crc16(addr);
+    if (!checksum.every((byte, i) => byte === calculatedChecksum[i])) {
+      throw new WrongAddressError(`Invalid checksum in address: ${address}`);
+    }
+    let tag = addr[0];
+    let isTestOnly = false;
+    let isBounceable = false;
+    if (tag & testOnlyTag) {
+      isTestOnly = true;
+      tag = tag ^ testOnlyTag;
+    }
+    if (tag !== bounceableTag && tag !== noBounceableTag) {
+      throw new WrongAddressError(`Unknown address tag: ${tag}`);
+    }
+    isBounceable = tag === bounceableTag;
+    let wc = null;
+    if (addr[1] === 255) {
+      wc = -1;
+    } else {
+      wc = addr[1];
+    }
+    const hex = addr.slice(2);
+    if (wc !== 0 && wc !== -1) {
+      throw new WrongAddressError(`Invalid workchain: ${wc}`);
+    }
+    return {
+      wc,
+      hex: Array.from(hex).map((b) => b.toString(16).padStart(2, "0")).join(""),
+      testOnly: isTestOnly,
+      isBounceable
+    };
+  }
+  function parseHexAddress(hexAddress) {
+    if (!hexAddress.includes(":")) {
+      throw new WrongAddressError(`Wrong address ${hexAddress}. Address must include ":".`);
+    }
+    const parts = hexAddress.split(":");
+    if (parts.length !== 2) {
+      throw new WrongAddressError(`Wrong address ${hexAddress}. Address must include ":" only once.`);
+    }
+    const wc = parseInt(parts[0]);
+    if (wc !== 0 && wc !== -1) {
+      throw new WrongAddressError(`Wrong address ${hexAddress}. WC must be eq 0 or -1, but ${wc} received.`);
+    }
+    const hex = parts[1];
+    if ((hex === null || hex === void 0 ? void 0 : hex.length) !== 64) {
+      throw new WrongAddressError(`Wrong address ${hexAddress}. Hex part must be 64bytes length, but ${hex === null || hex === void 0 ? void 0 : hex.length} received.`);
+    }
+    return {
+      wc,
+      hex: hexToBytes(hex)
+    };
+  }
+  function crc16(data) {
+    const poly = 4129;
+    let reg = 0;
+    const message = new Uint8Array(data.length + 2);
+    message.set(data);
+    for (let byte of message) {
+      let mask = 128;
+      while (mask > 0) {
+        reg <<= 1;
+        if (byte & mask) {
+          reg += 1;
+        }
+        mask >>= 1;
+        if (reg > 65535) {
+          reg &= 65535;
+          reg ^= poly;
+        }
+      }
+    }
+    return new Uint8Array([Math.floor(reg / 256), reg % 256]);
+  }
+  var toByteMap = {};
+  for (let ord = 0; ord <= 255; ord++) {
+    let s = ord.toString(16);
+    if (s.length < 2) {
+      s = "0" + s;
+    }
+    toByteMap[s] = ord;
+  }
+  function hexToBytes(hex) {
+    hex = hex.toLowerCase();
+    const length2 = hex.length;
+    if (length2 % 2 !== 0) {
+      throw new ParseHexError("Hex string must have length a multiple of 2: " + hex);
+    }
+    const length = length2 / 2;
+    const result = new Uint8Array(length);
+    for (let i = 0; i < length; i++) {
+      const doubled = i * 2;
+      const hexSubstring = hex.substring(doubled, doubled + 2);
+      if (!toByteMap.hasOwnProperty(hexSubstring)) {
+        throw new ParseHexError("Invalid hex character: " + hexSubstring);
+      }
+      result[i] = toByteMap[hexSubstring];
+    }
+    return result;
+  }
+  var BASE64_REGEX = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+  var BASE64URL_REGEX = /^[A-Za-z0-9\-_]+$/;
+  var BOC_PREFIX = "te6cc";
+  var INTEGER_REGEX = /^-?\d+$/;
+  var POSITIVE_INTEGER_REGEX = /^\d+$/;
+  var MAX_DOMAIN_BYTES = 128;
+  var MAX_PAYLOAD_BYTES = 128;
+  var MAX_TOTAL_BYTES = 222;
+  function isValidNumber(value) {
+    return typeof value === "number" && !isNaN(value);
+  }
+  function isValidString(value) {
+    return typeof value === "string" && value.length > 0;
+  }
+  function isValidAddress(value) {
+    return isValidString(value) && (isValidRawAddress(value) || isValidUserFriendlyAddress(value));
+  }
+  function isValidNetwork(value) {
+    return isValidString(value) && /^-?\d+$/.test(value);
+  }
+  function isValidBoc(value) {
+    return typeof value === "string" && (BASE64_REGEX.test(value) || BASE64URL_REGEX.test(value)) && value.startsWith(BOC_PREFIX);
+  }
+  function isValidObject(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+  function isValidArray(value) {
+    return Array.isArray(value);
+  }
+  function hasExtraProperties(obj, allowedKeys) {
+    return Object.keys(obj).some((key) => !allowedKeys.includes(key));
+  }
+  function validateSignMessageRequest(data) {
+    return validateSendTransactionRequest(data);
+  }
+  function validateSendTransactionRequest(data) {
+    if (!isValidObject(data)) {
+      return "Request must be an object";
+    }
+    const allowedKeys = ["validUntil", "network", "from", "messages", "items"];
+    if (hasExtraProperties(data, allowedKeys)) {
+      return "Request contains extra properties";
+    }
+    if (data.validUntil) {
+      if (!isValidNumber(data.validUntil)) {
+        return "Incorrect 'validUntil'";
+      }
+      const now = Math.floor(Date.now() / 1e3);
+      const fiveMinutesFromNow = now + 300;
+      if (data.validUntil > fiveMinutesFromNow) {
+        console.warn(`validUntil (${data.validUntil}) is more than 5 minutes from now (${now})`);
+      }
+    }
+    if (data.network !== void 0) {
+      if (!isValidNetwork(data.network)) {
+        return "Invalid 'network' format";
+      }
+    }
+    if (data.from !== void 0 && !isValidAddress(data.from)) {
+      return "Invalid 'from' address format";
+    }
+    const hasMessagesField = isValidArray(data.messages);
+    const hasItemsField = isValidArray(data.items);
+    if (hasMessagesField && hasItemsField) {
+      return "Request must contain either 'messages' or 'items', not both";
+    }
+    if (!hasMessagesField && !hasItemsField) {
+      return "Request must contain 'messages' or 'items'";
+    }
+    if (hasMessagesField) {
+      if (data.messages.length === 0) {
+        return "'messages' must not be empty";
+      }
+      for (let i = 0; i < data.messages.length; i++) {
+        const message = data.messages[i];
+        const messageError = validateTransactionMessage(message, i);
+        if (messageError) {
+          return messageError;
+        }
+      }
+    }
+    if (hasItemsField) {
+      const error = validateStructuredItems(data.items);
+      if (error) {
+        return error;
+      }
+    }
+    return null;
+  }
+  function validateTransactionMessage(message, index) {
+    if (!isValidObject(message)) {
+      return `Message at index ${index} must be an object`;
+    }
+    const allowedKeys = ["address", "amount", "stateInit", "payload", "extraCurrency"];
+    if (hasExtraProperties(message, allowedKeys)) {
+      return `Message at index ${index} contains extra properties`;
+    }
+    if (!isValidString(message.address)) {
+      return `'address' is required in message at index ${index}`;
+    }
+    if (!isValidUserFriendlyAddress(message.address)) {
+      return `Wrong 'address' format in message at index ${index}`;
+    }
+    if (!isValidString(message.amount)) {
+      return `'amount' is required in message at index ${index}`;
+    }
+    if (!/^[0-9]+$/.test(message.amount)) {
+      return `Incorrect 'amount' in message at index ${index}`;
+    }
+    if (message.stateInit !== void 0) {
+      if (!isValidString(message.stateInit) || !isValidBoc(message.stateInit)) {
+        return `Invalid 'stateInit' in message at index ${index}`;
+      }
+    }
+    if (message.payload !== void 0) {
+      if (!isValidString(message.payload) || !isValidBoc(message.payload)) {
+        return `Invalid 'payload' in message at index ${index}`;
+      }
+    }
+    if (message.extraCurrency !== void 0) {
+      if (!isValidObject(message.extraCurrency)) {
+        return `Invalid 'extraCurrency' in message at index ${index}`;
+      }
+      for (const [key, value] of Object.entries(message.extraCurrency)) {
+        if (!INTEGER_REGEX.test(key) || typeof value !== "string" || !POSITIVE_INTEGER_REGEX.test(value)) {
+          return `Invalid 'extraCurrency' format in message at index ${index}`;
+        }
+      }
+    }
+    return null;
+  }
+  function validateStructuredItems(items) {
+    if (items.length === 0) {
+      return "'items' must not be empty";
+    }
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const itemError = validateStructuredItem(item, i);
+      if (itemError) {
+        return itemError;
+      }
+    }
+    return null;
+  }
+  function validateStructuredItem(item, index) {
+    if (!isValidObject(item)) {
+      return `Item at index ${index} must be an object`;
+    }
+    if (!isValidString(item.type)) {
+      return `'type' is required in item at index ${index}`;
+    }
+    switch (item.type) {
+      case "ton":
+        return validateTonItem(item, index);
+      case "jetton":
+        return validateJettonItem(item, index);
+      case "nft":
+        return validateNftItem(item, index);
+      default:
+        return `Unknown item type '${item.type}' at index ${index}`;
+    }
+  }
+  function validateTonItem(item, index) {
+    const allowedKeys = ["type", "address", "amount", "payload", "stateInit", "extraCurrency"];
+    if (hasExtraProperties(item, allowedKeys)) {
+      return `Ton item at index ${index} contains extra properties`;
+    }
+    if (!isValidString(item.address)) {
+      return `'address' is required in ton item at index ${index}`;
+    }
+    if (!isValidUserFriendlyAddress(item.address)) {
+      return `Wrong 'address' format in ton item at index ${index}`;
+    }
+    if (!isValidString(item.amount)) {
+      return `'amount' is required in ton item at index ${index}`;
+    }
+    if (!/^[0-9]+$/.test(item.amount)) {
+      return `Incorrect 'amount' in ton item at index ${index}`;
+    }
+    if (item.payload !== void 0) {
+      if (!isValidString(item.payload) || !isValidBoc(item.payload)) {
+        return `Invalid 'payload' in ton item at index ${index}`;
+      }
+    }
+    if (item.stateInit !== void 0) {
+      if (!isValidString(item.stateInit) || !isValidBoc(item.stateInit)) {
+        return `Invalid 'stateInit' in ton item at index ${index}`;
+      }
+    }
+    if (item.extraCurrency !== void 0) {
+      if (!isValidObject(item.extraCurrency)) {
+        return `Invalid 'extraCurrency' in ton item at index ${index}`;
+      }
+      for (const [key, value] of Object.entries(item.extraCurrency)) {
+        if (!INTEGER_REGEX.test(key) || typeof value !== "string" || !POSITIVE_INTEGER_REGEX.test(value)) {
+          return `Invalid 'extraCurrency' format in ton item at index ${index}`;
+        }
+      }
+    }
+    return null;
+  }
+  function validateJettonItem(item, index) {
+    const allowedKeys = [
+      "type",
+      "master",
+      "destination",
+      "amount",
+      "attachAmount",
+      "responseDestination",
+      "customPayload",
+      "forwardAmount",
+      "forwardPayload",
+      "queryId"
+    ];
+    if (hasExtraProperties(item, allowedKeys)) {
+      return `Jetton item at index ${index} contains extra properties`;
+    }
+    if (!isValidString(item.master)) {
+      return `'master' is required in jetton item at index ${index}`;
+    }
+    if (!isValidAddress(item.master)) {
+      return `Wrong 'master' address format in jetton item at index ${index}`;
+    }
+    if (!isValidString(item.destination)) {
+      return `'destination' is required in jetton item at index ${index}`;
+    }
+    if (!isValidAddress(item.destination)) {
+      return `Wrong 'destination' address format in jetton item at index ${index}`;
+    }
+    if (!isValidString(item.amount)) {
+      return `'amount' is required in jetton item at index ${index}`;
+    }
+    if (!/^[0-9]+$/.test(item.amount)) {
+      return `Incorrect 'amount' in jetton item at index ${index}`;
+    }
+    if (item.attachAmount !== void 0 && (!isValidString(item.attachAmount) || !/^[0-9]+$/.test(item.attachAmount))) {
+      return `Invalid 'attachAmount' in jetton item at index ${index}`;
+    }
+    if (item.responseDestination !== void 0 && !isValidAddress(item.responseDestination)) {
+      return `Wrong 'responseDestination' address format in jetton item at index ${index}`;
+    }
+    if (item.customPayload !== void 0) {
+      if (!isValidString(item.customPayload) || !isValidBoc(item.customPayload)) {
+        return `Invalid 'customPayload' in jetton item at index ${index}`;
+      }
+    }
+    if (item.forwardAmount !== void 0) {
+      if (!isValidString(item.forwardAmount) || !/^[0-9]+$/.test(item.forwardAmount)) {
+        return `Invalid 'forwardAmount' in jetton item at index ${index}`;
+      }
+    }
+    if (item.forwardPayload !== void 0) {
+      if (!isValidString(item.forwardPayload) || !isValidBoc(item.forwardPayload)) {
+        return `Invalid 'forwardPayload' in jetton item at index ${index}`;
+      }
+    }
+    if (item.queryId !== void 0) {
+      if (!isValidString(item.queryId) || !/^[0-9]+$/.test(item.queryId)) {
+        return `Invalid 'queryId' in jetton item at index ${index}`;
+      }
+    }
+    return null;
+  }
+  function validateNftItem(item, index) {
+    const allowedKeys = [
+      "type",
+      "nftAddress",
+      "newOwner",
+      "attachAmount",
+      "responseDestination",
+      "customPayload",
+      "forwardAmount",
+      "forwardPayload",
+      "queryId"
+    ];
+    if (hasExtraProperties(item, allowedKeys)) {
+      return `NFT item at index ${index} contains extra properties`;
+    }
+    if (!isValidString(item.nftAddress)) {
+      return `'nftAddress' is required in nft item at index ${index}`;
+    }
+    if (!isValidAddress(item.nftAddress)) {
+      return `Wrong 'nftAddress' address format in nft item at index ${index}`;
+    }
+    if (!isValidString(item.newOwner)) {
+      return `'newOwner' is required in nft item at index ${index}`;
+    }
+    if (!isValidAddress(item.newOwner)) {
+      return `Wrong 'newOwner' address format in nft item at index ${index}`;
+    }
+    if (item.attachAmount !== void 0) {
+      if (!isValidString(item.attachAmount) || !/^[0-9]+$/.test(item.attachAmount)) {
+        return `Invalid 'attachAmount' in nft item at index ${index}`;
+      }
+    }
+    if (item.responseDestination !== void 0 && !isValidAddress(item.responseDestination)) {
+      return `Wrong 'responseDestination' address format in nft item at index ${index}`;
+    }
+    if (item.customPayload !== void 0) {
+      if (!isValidString(item.customPayload) || !isValidBoc(item.customPayload)) {
+        return `Invalid 'customPayload' in nft item at index ${index}`;
+      }
+    }
+    if (item.forwardAmount !== void 0) {
+      if (!isValidString(item.forwardAmount) || !/^[0-9]+$/.test(item.forwardAmount)) {
+        return `Invalid 'forwardAmount' in nft item at index ${index}`;
+      }
+    }
+    if (item.forwardPayload !== void 0) {
+      if (!isValidString(item.forwardPayload) || !isValidBoc(item.forwardPayload)) {
+        return `Invalid 'forwardPayload' in nft item at index ${index}`;
+      }
+    }
+    if (item.queryId !== void 0) {
+      if (!isValidString(item.queryId) || !/^[0-9]+$/.test(item.queryId)) {
+        return `Invalid 'queryId' in nft item at index ${index}`;
+      }
+    }
+    return null;
+  }
+  function validateConnectAdditionalRequest(data) {
+    if (!isValidObject(data)) {
+      return "Request must be an object";
+    }
+    const allowedKeys = ["tonProof"];
+    if (hasExtraProperties(data, allowedKeys)) {
+      return "Request contains extra properties";
+    }
+    if (data.tonProof !== void 0) {
+      if (typeof data.tonProof !== "string") {
+        return "Invalid 'tonProof'";
+      }
+      const payload = data.tonProof;
+      if (payload.length === 0) {
+        return "Empty 'tonProof' payload";
+      }
+      const domain = getDomain();
+      if (!domain) {
+        return null;
+      }
+      const domainBytes = new TextEncoder().encode(domain).length;
+      if (domainBytes > MAX_DOMAIN_BYTES) {
+        return "Current domain exceeds 128 bytes limit";
+      }
+      const payloadBytes = new TextEncoder().encode(payload).length;
+      if (payloadBytes > MAX_PAYLOAD_BYTES) {
+        return "'tonProof' payload exceeds 128 bytes limit";
+      }
+      if (domainBytes + payloadBytes > MAX_TOTAL_BYTES) {
+        return "'tonProof' domain + payload exceeds 222 bytes limit";
+      }
+    }
+    return null;
+  }
+  function validateEmbeddedRequest(data) {
+    if (!isValidObject(data)) {
+      return "Embedded request must be an object";
+    }
+    if (hasExtraProperties(data, ["method", "request"])) {
+      return "Embedded request contains extra properties";
+    }
+    if (!isValidString(data.method)) {
+      return "Embedded request: 'method' is required";
+    }
+    if (!("request" in data)) {
+      return "Embedded request: 'request' is required";
+    }
+    const prefixError = (inner) => inner === null ? null : `Embedded ${data.method}: ${inner}`;
+    switch (data.method) {
+      case "sendTransaction":
+        return prefixError(validateSendTransactionRequest(data.request));
+      case "signData":
+        return prefixError(validateSignDataPayload(data.request));
+      case "signMessage":
+        return prefixError(validateSignMessageRequest(data.request));
+    }
+    return `Invalid 'method' value: ${data.method}`;
+  }
+  function validateSignDataPayload(data) {
+    if (!isValidObject(data)) {
+      return "Payload must be an object";
+    }
+    if (!isValidString(data.type)) {
+      return "'type' is required";
+    }
+    switch (data.type) {
+      case "text":
+        return validateSignDataPayloadText(data);
+      case "binary":
+        return validateSignDataPayloadBinary(data);
+      case "cell":
+        return validateSignDataPayloadCell(data);
+      default:
+        return "Invalid 'type' value";
+    }
+  }
+  function validateSignDataPayloadText(data) {
+    const allowedKeys = ["type", "text", "network", "from"];
+    if (hasExtraProperties(data, allowedKeys)) {
+      return "Text payload contains extra properties";
+    }
+    if (!isValidString(data.text)) {
+      return "'text' is required";
+    }
+    if (data.network !== void 0) {
+      if (!isValidNetwork(data.network)) {
+        return "Invalid 'network' format";
+      }
+    }
+    if (data.from !== void 0 && !isValidAddress(data.from)) {
+      return "Invalid 'from'";
+    }
+    return null;
+  }
+  function validateSignDataPayloadBinary(data) {
+    const allowedKeys = ["type", "bytes", "network", "from"];
+    if (hasExtraProperties(data, allowedKeys)) {
+      return "Binary payload contains extra properties";
+    }
+    if (!isValidString(data.bytes)) {
+      return "'bytes' is required";
+    }
+    if (data.network !== void 0) {
+      if (!isValidNetwork(data.network)) {
+        return "Invalid 'network' format";
+      }
+    }
+    if (data.from !== void 0 && !isValidAddress(data.from)) {
+      return "Invalid 'from'";
+    }
+    return null;
+  }
+  function validateSignDataPayloadCell(data) {
+    const allowedKeys = ["type", "schema", "cell", "network", "from"];
+    if (hasExtraProperties(data, allowedKeys)) {
+      return "Cell payload contains extra properties";
+    }
+    if (!isValidString(data.schema)) {
+      return "'schema' is required";
+    }
+    if (!isValidString(data.cell)) {
+      return "'cell' is required";
+    }
+    if (!isValidBoc(data.cell)) {
+      return "Invalid 'cell' format (must be valid base64)";
+    }
+    if (data.network !== void 0) {
+      if (!isValidNetwork(data.network)) {
+        return "Invalid 'network' format";
+      }
+    }
+    if (data.from !== void 0 && !isValidAddress(data.from)) {
+      return "Invalid 'from'";
+    }
+    return null;
+  }
+  function validateTonProofItemReply(data) {
+    if (!isValidObject(data)) {
+      return "ton_proof item must be an object";
+    }
+    const allowedKeys = ["error", "proof", "name"];
+    if (hasExtraProperties(data, allowedKeys)) {
+      return "ton_proof item contains extra properties";
+    }
+    const hasProof = Object.prototype.hasOwnProperty.call(data, "proof");
+    const hasError = Object.prototype.hasOwnProperty.call(data, "error");
+    if (!hasProof && !hasError) {
+      return "'ton_proof' item must contain either 'proof' or 'error'";
+    }
+    if (hasProof && hasError) {
+      return "'ton_proof' item must contain either 'proof' or 'error', not both";
+    }
+    if (hasProof) {
+      const proof = data.proof;
+      if (!isValidObject(proof)) {
+        return "Invalid 'proof' object";
+      }
+      const allowedProofKeys = ["timestamp", "domain", "payload", "signature"];
+      if (hasExtraProperties(proof, allowedProofKeys)) {
+        return "ton_proof item contains extra properties";
+      }
+      if (!isValidNumber(proof.timestamp)) {
+        return "Invalid 'proof.timestamp'";
+      }
+      const domain = proof.domain;
+      if (!isValidObject(domain)) {
+        return "Invalid 'proof.domain'";
+      }
+      if (!isValidNumber(domain.lengthBytes)) {
+        return "Invalid 'proof.domain.lengthBytes'";
+      }
+      if (!isValidString(domain.value)) {
+        return "Invalid 'proof.domain.value'";
+      }
+      try {
+        const encoderAvailable = typeof TextEncoder !== "undefined";
+        const actualLength = encoderAvailable ? new TextEncoder().encode(domain.value).length : domain.value.length;
+        if (actualLength !== domain.lengthBytes) {
+          return "'proof.domain.lengthBytes' does not match 'proof.domain.value'";
+        }
+      } catch (_a) {
+      }
+      if (!isValidString(proof.payload)) {
+        return "Invalid 'proof.payload'";
+      }
+      if (!isValidString(proof.signature) || !BASE64_REGEX.test(proof.signature)) {
+        return "Invalid 'proof.signature' format";
+      }
+    }
+    if (hasError) {
+      const error = data.error;
+      if (!isValidObject(error)) {
+        return "Invalid 'error' object";
+      }
+      const allowedErrorKeys = ["code", "message"];
+      if (hasExtraProperties(error, allowedErrorKeys)) {
+        return "ton_proof error contains extra properties";
+      }
+      if (!isValidNumber(error.code)) {
+        return "Invalid 'error.code'";
+      }
+      if (!isValidString(error.message)) {
+        return "Invalid 'error.message'";
+      }
+    }
+    return null;
+  }
+  function validateTonAddressItemReply(item) {
+    if (!isValidAddress(item.address)) {
+      return "Invalid 'ton_addr.address'";
+    }
+    if (!isValidNetwork(item.network)) {
+      return "Invalid 'ton_addr.network'";
+    }
+    return null;
+  }
+  function validateDeviceFeatures(device) {
+    if (!isValidObject(device)) {
+      return "Invalid 'device'";
+    }
+    if (!isValidArray(device.features)) {
+      return "Invalid 'device.features'";
+    }
+    return null;
+  }
+  function validateConnectEventPayload(data) {
+    if (!isValidObject(data)) {
+      return "connect payload must be an object";
+    }
+    if (!isValidArray(data.items)) {
+      return "Invalid 'items'";
+    }
+    for (const item of data.items) {
+      if (!isValidObject(item) || !isValidString(item.name)) {
+        return "Every connect item must be an object with a name";
+      }
+      if (item.name === "ton_addr") {
+        const error = validateTonAddressItemReply(item);
+        if (error) {
+          return error;
+        }
+      }
+    }
+    return validateDeviceFeatures(data.device);
+  }
+  function isRecord(value) {
+    return typeof value === "object" && value !== null;
+  }
+  function walletResponseFrom(value) {
+    try {
+      if (!isRecord(value)) {
+        return void 0;
+      }
+      if ("error" in value) {
+        const error = walletErrorPayloadFrom(value.error);
+        return error ? Object.assign(Object.assign({}, value), { error }) : void 0;
+      }
+      if (!("result" in value)) {
+        return void 0;
+      }
+      const result = value.result;
+      return result === void 0 || result === null ? void 0 : Object.assign(Object.assign({}, value), { result });
+    } catch (_a) {
+      return void 0;
+    }
+  }
+  function connectEventFrom(value) {
+    try {
+      if (!isRecord(value)) {
+        return void 0;
+      }
+      if (value.event === "connect") {
+        const payload = value.payload;
+        return validateConnectEventPayload(payload) === null ? Object.assign(Object.assign({}, value), { payload }) : void 0;
+      }
+      if (value.event === "connect_error") {
+        const payload = walletErrorPayloadFrom(value.payload);
+        return payload ? Object.assign(Object.assign({}, value), { payload }) : void 0;
+      }
+      return void 0;
+    } catch (_a) {
+      return void 0;
+    }
+  }
   var InjectedProvider = class _InjectedProvider {
     static fromStorage(storage, analyticsManager) {
       return __awaiter(this, void 0, void 0, function* () {
@@ -4288,7 +5187,7 @@
       }
     }
     connect(message, options) {
-      this._connect(PROTOCOL_VERSION, message, options);
+      this._connect(PROTOCOL_VERSION, message, options).catch((e) => logDebug(e));
     }
     restoreConnection(options) {
       return __awaiter(this, void 0, void 0, function* () {
@@ -4300,22 +5199,23 @@
             js_bridge_method: "restoreConnection",
             trace_id: traceId
           });
-          const connectEvent = yield this.injectedWallet.restoreConnection();
+          const answer = yield this.injectedWallet.restoreConnection();
           (_c = this.analytics) === null || _c === void 0 ? void 0 : _c.emitJsBridgeResponse({
             js_bridge_method: "restoreConnection",
             trace_id: traceId
           });
-          logDebug("Injected Provider restoring connection response", connectEvent);
-          if (connectEvent.event === "connect") {
+          logDebug("Injected Provider restoring connection response", answer);
+          const connectEvent = connectEventFrom(answer);
+          if ((connectEvent === null || connectEvent === void 0 ? void 0 : connectEvent.event) === "connect") {
             this.makeSubscriptions({ traceId });
-            this.listeners.forEach((listener) => listener(Object.assign(Object.assign({}, connectEvent), { traceId })));
+            this.listeners.forEach((listener) => listener(Object.assign(Object.assign({}, connectEvent), { traceId, restored: true })));
           } else {
             yield this.connectionStorage.removeConnection();
           }
         } catch (e) {
           (_d = this.analytics) === null || _d === void 0 ? void 0 : _d.emitJsBridgeError({
             js_bridge_method: "restoreConnection",
-            error_message: String(e),
+            error_message: describeRejection(e),
             trace_id: traceId
           });
           yield this.connectionStorage.removeConnection();
@@ -4325,28 +5225,46 @@
     }
     closeConnection() {
       if (this.listenSubscriptions) {
-        this.injectedWallet.disconnect();
+        try {
+          this.disconnectWallet();
+        } catch (e) {
+          logDebug(e);
+        }
       }
       this.closeAllListeners();
+    }
+    // Typed as void, but a wallet may still return a promise that rejects. A synchronous
+    // throw is left to the caller, as disconnect() falls back to the protocol request on it.
+    disconnectWallet() {
+      Promise.resolve(this.injectedWallet.disconnect()).catch(logDebug);
     }
     disconnect(options) {
       return __awaiter(this, void 0, void 0, function* () {
         var _a;
         const traceId = (_a = options === null || options === void 0 ? void 0 : options.traceId) !== null && _a !== void 0 ? _a : UUIDv7();
-        return new Promise((resolve) => {
-          const onRequestSent = () => {
-            this.closeAllListeners();
-            this.connectionStorage.removeConnection().then(resolve);
+        return new Promise((resolve, reject) => {
+          let finalized = false;
+          const finalize = () => {
+            if (finalized) {
+              return;
+            }
+            finalized = true;
+            try {
+              this.closeAllListeners();
+            } catch (e) {
+              logDebug(e);
+            }
+            this.connectionStorage.removeConnection().then(resolve, reject);
           };
           try {
-            this.injectedWallet.disconnect();
-            onRequestSent();
+            this.disconnectWallet();
+            finalize();
           } catch (e) {
             logDebug(e);
-            this.sendRequest({
+            void this.sendRequest({
               method: "disconnect",
               params: []
-            }, { onRequestSent, traceId });
+            }, { onRequestSent: finalize, traceId }).catch(logDebug).then(finalize);
           }
         });
       });
@@ -4374,42 +5292,100 @@
           options.attempts = optionsOrOnRequestSent === null || optionsOrOnRequestSent === void 0 ? void 0 : optionsOrOnRequestSent.attempts;
           options.traceId = (_a = optionsOrOnRequestSent === null || optionsOrOnRequestSent === void 0 ? void 0 : optionsOrOnRequestSent.traceId) !== null && _a !== void 0 ? _a : UUIDv7();
         }
-        const id = (yield this.connectionStorage.getNextRpcRequestId()).toString();
-        yield this.connectionStorage.increaseNextRpcRequestId();
-        logDebug("Send injected-bridge request:", Object.assign(Object.assign({}, request), { id }));
-        (_b = this.analytics) === null || _b === void 0 ? void 0 : _b.emitJsBridgeCall({
-          js_bridge_method: "send"
-        });
-        const result = this.injectedWallet.send(Object.assign(Object.assign({}, request), { id }));
-        result.then((response) => {
-          var _a2;
-          (_a2 = this.analytics) === null || _a2 === void 0 ? void 0 : _a2.emitJsBridgeResponse({
+        let id;
+        let pending;
+        try {
+          id = (yield this.connectionStorage.getNextRpcRequestId()).toString();
+          yield this.connectionStorage.increaseNextRpcRequestId();
+          logDebug("Send injected-bridge request:", Object.assign(Object.assign({}, request), { id }));
+          (_b = this.analytics) === null || _b === void 0 ? void 0 : _b.emitJsBridgeCall({
             js_bridge_method: "send"
           });
-          logDebug("Wallet message received:", response);
-        }).catch((error) => {
+          pending = Promise.resolve(this.injectedWallet.send(Object.assign(Object.assign({}, request), { id })));
+        } catch (e) {
+          throw new WalletTransportError("Could not send the request to the injected wallet", {
+            cause: e
+          });
+        }
+        const settled = pending.then((answer) => {
+          var _a2, _b2;
+          const response = walletResponseFrom(answer);
+          if (!response) {
+            (_a2 = this.analytics) === null || _a2 === void 0 ? void 0 : _a2.emitJsBridgeError({
+              js_bridge_method: "send",
+              error_message: describeRejection(answer)
+            });
+            throw new WalletTransportError("Injected wallet answered without a TON Connect response", { cause: answer });
+          }
+          (_b2 = this.analytics) === null || _b2 === void 0 ? void 0 : _b2.emitJsBridgeResponse({
+            js_bridge_method: "send"
+          });
+          logDebug("Wallet message received:", answer);
+          return response;
+        }, (reason) => {
           var _a2;
           (_a2 = this.analytics) === null || _a2 === void 0 ? void 0 : _a2.emitJsBridgeError({
             js_bridge_method: "send",
-            error_message: String(error)
+            error_message: describeRejection(reason)
           });
+          const error = legacyWalletErrorFrom(reason, RPC_WALLET_ERROR_CODES);
+          if (!error) {
+            throw new WalletTransportError("Injected wallet rejected the request without a TON Connect error response", { cause: reason });
+          }
+          markNormalized(error);
+          const response = { id, error };
+          logDebug("Wallet request rejected, normalized:", response);
+          return response;
         });
-        (_c = options === null || options === void 0 ? void 0 : options.onRequestSent) === null || _c === void 0 ? void 0 : _c.call(options);
-        return result;
+        try {
+          (_c = options.onRequestSent) === null || _c === void 0 ? void 0 : _c.call(options);
+        } catch (e) {
+          settled.catch((reason) => logDebug(reason));
+          throw e;
+        }
+        return settled;
       });
     }
     _connect(protocolVersion, message, options) {
       return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b, _c, _d;
+        var _a, _b, _c, _d, _e;
         const traceId = (_a = options === null || options === void 0 ? void 0 : options.traceId) !== null && _a !== void 0 ? _a : UUIDv7();
+        let answer;
         try {
           logDebug(`Injected Provider connect request: protocolVersion: ${protocolVersion}, message:`, message);
           (_b = this.analytics) === null || _b === void 0 ? void 0 : _b.emitJsBridgeCall({
             js_bridge_method: "connect",
             trace_id: traceId
           });
-          const connectEvent = yield this.injectedWallet.connect(protocolVersion, message);
-          (_c = this.analytics) === null || _c === void 0 ? void 0 : _c.emitJsBridgeResponse({
+          answer = yield this.injectedWallet.connect(protocolVersion, message);
+        } catch (e) {
+          (_c = this.analytics) === null || _c === void 0 ? void 0 : _c.emitJsBridgeError({
+            js_bridge_method: "connect",
+            error_message: describeRejection(e),
+            trace_id: traceId
+          });
+          logDebug("Injected Provider connect error:", e);
+          const legacy = legacyWalletErrorFrom(e, CONNECT_WALLET_ERROR_CODES);
+          if (legacy) {
+            markNormalized(legacy);
+            this.emitConnectError(legacy, traceId);
+          } else {
+            this.emitConnectFailure(e, new WalletTransportError("Injected wallet rejected the connection without a TON Connect event", { cause: e }), traceId);
+          }
+          return;
+        }
+        const connectEvent = connectEventFrom(answer);
+        if (!connectEvent) {
+          (_d = this.analytics) === null || _d === void 0 ? void 0 : _d.emitJsBridgeError({
+            js_bridge_method: "connect",
+            error_message: describeRejection(answer),
+            trace_id: traceId
+          });
+          this.emitConnectFailure(answer, new WalletTransportError("Injected wallet answered the connection without a TON Connect event", { cause: answer }), traceId);
+          return;
+        }
+        try {
+          (_e = this.analytics) === null || _e === void 0 ? void 0 : _e.emitJsBridgeResponse({
             js_bridge_method: "connect"
           });
           logDebug("Injected Provider connect response:", connectEvent);
@@ -4419,22 +5395,42 @@
           }
           this.listeners.forEach((listener) => listener(Object.assign(Object.assign({}, connectEvent), { traceId })));
         } catch (e) {
-          (_d = this.analytics) === null || _d === void 0 ? void 0 : _d.emitJsBridgeError({
-            js_bridge_method: "connect",
-            error_message: String(e),
-            trace_id: traceId
-          });
           logDebug("Injected Provider connect error:", e);
-          const connectEventError = {
-            event: "connect_error",
-            payload: {
-              code: 0,
-              message: e === null || e === void 0 ? void 0 : e.toString()
-            }
-          };
-          this.listeners.forEach((listener) => listener(Object.assign(Object.assign({}, connectEventError), { traceId })));
+          this.emitConnectFailure(e, new TonConnectError("Injected connection could not be completed", { cause: e }), traceId);
         }
       });
+    }
+    /** Forwards an event the wallet sent on its own; a malformed connect event is a failed connection. */
+    emitWalletEvent(e, traceId) {
+      if (e.event !== "connect" && e.event !== "connect_error") {
+        this.listeners.forEach((listener) => listener(Object.assign(Object.assign({}, e), { traceId })));
+        return;
+      }
+      const connectEvent = connectEventFrom(e);
+      if (!connectEvent) {
+        this.emitConnectFailure(e, new WalletTransportError("Injected wallet sent a malformed TON Connect event", {
+          cause: e
+        }), traceId);
+        return;
+      }
+      try {
+        this.listeners.forEach((listener) => listener(Object.assign(Object.assign({}, connectEvent), { traceId })));
+      } catch (e2) {
+        this.emitConnectFailure(e2, new TonConnectError("Injected connection could not be completed", { cause: e2 }), traceId);
+      }
+    }
+    /** Reports a connection failure that has no wallet error code behind it. */
+    emitConnectFailure(cause, error, traceId) {
+      const payload = { code: 0, message: describeRejection(cause) };
+      attachError(payload, error);
+      this.emitConnectError(payload, traceId);
+    }
+    emitConnectError(payload, traceId) {
+      const connectEventError = {
+        event: "connect_error",
+        payload
+      };
+      this.listeners.forEach((listener) => listener(Object.assign(Object.assign({}, connectEventError), { traceId })));
     }
     makeSubscriptions(options) {
       var _a, _b, _c;
@@ -4445,14 +5441,10 @@
       });
       try {
         this.unsubscribeCallback = this.injectedWallet.listen((e) => {
-          var _a2;
-          const traceId = (_a2 = e.traceId) !== null && _a2 !== void 0 ? _a2 : UUIDv7();
-          logDebug("Wallet message received:", e);
-          if (this.listenSubscriptions) {
-            this.listeners.forEach((listener) => listener(Object.assign(Object.assign({}, e), { traceId })));
-          }
-          if (e.event === "disconnect") {
-            this.disconnect({ traceId });
+          try {
+            this.onWalletEvent(e);
+          } catch (err) {
+            logDebug("Injected Provider could not handle a wallet event:", err);
           }
         });
         (_b = this.analytics) === null || _b === void 0 ? void 0 : _b.emitJsBridgeResponse({
@@ -4462,10 +5454,28 @@
       } catch (err) {
         (_c = this.analytics) === null || _c === void 0 ? void 0 : _c.emitJsBridgeError({
           js_bridge_method: "listen",
-          error_message: String(err),
+          error_message: describeRejection(err),
           trace_id: options.traceId
         });
         throw err;
+      }
+    }
+    onWalletEvent(e) {
+      var _a;
+      logDebug("Wallet message received:", e);
+      if (typeof e !== "object" || e === null) {
+        return;
+      }
+      const traceId = (_a = e.traceId) !== null && _a !== void 0 ? _a : UUIDv7();
+      if (this.listenSubscriptions) {
+        try {
+          this.emitWalletEvent(e, traceId);
+        } catch (err) {
+          logDebug("Injected Provider could not deliver a wallet event:", err);
+        }
+      }
+      if (e.event === "disconnect") {
+        this.disconnect({ traceId }).catch((e2) => logDebug(e2));
       }
     }
     updateSession() {
@@ -4477,6 +5487,17 @@
     }
   };
   InjectedProvider.window = getWindow();
+  function describeRejection(reason) {
+    try {
+      return String(reason);
+    } catch (_a) {
+      try {
+        return Object.prototype.toString.call(reason);
+      } catch (_b) {
+        return "[unreadable value]";
+      }
+    }
+  }
   var BridgeConnectionStorage = class {
     constructor(storage, walletsListManager) {
       this.storage = storage;
@@ -4499,7 +5520,8 @@
             connectEvent: connection.connectEvent,
             session: rawSession,
             lastWalletEventId: connection.lastWalletEventId,
-            nextRpcRequestId: connection.nextRpcRequestId
+            nextRpcRequestId: connection.nextRpcRequestId,
+            walletAppName: connection.walletAppName
           };
           return this.storage.setItem(this.storeKey, JSON.stringify(rawConnection2));
         }
@@ -4535,6 +5557,7 @@
               connectEvent: connection.connectEvent,
               lastWalletEventId: connection.lastWalletEventId,
               nextRpcRequestId: connection.nextRpcRequestId,
+              walletAppName: connection.walletAppName,
               session: {
                 sessionCrypto,
                 bridgeUrl: connection.session.bridgeUrl,
@@ -4655,11 +5678,32 @@
         return 0;
       });
     }
+    getRemoteWallets() {
+      return __awaiter(this, void 0, void 0, function* () {
+        try {
+          const wallets = yield this.walletsListManager.getWallets();
+          return wallets.filter(isWalletInfoRemote);
+        } catch (error) {
+          logDebug("Failed to load the wallets list", error);
+          return [];
+        }
+      });
+    }
+    /**
+     * Moves a restored session to the current bridge of the wallet it was connected through.
+     * Sessions without that wallet in the list only know the self-reported `device.appName`,
+     * which can name a different list entry (Telegram's wallet reports "gramwallet"), so they move
+     * only once the wallets list stops advertising their bridge, i.e. the wallet has migrated.
+     */
     actualizeBridgeConnection(connection) {
       return __awaiter(this, void 0, void 0, function* () {
         try {
-          const appName = connection.connectEvent.payload.device.appName;
-          const wallet = yield this.walletsListManager.getRemoteWallet(appName);
+          const remoteWallets = (yield this.walletsListManager.getWallets()).filter(isWalletInfoRemote);
+          const connectedWallet = remoteWallets.find((wallet2) => wallet2.appName === connection.walletAppName);
+          if (!connectedWallet && remoteWallets.some((wallet2) => wallet2.bridgeUrl === connection.session.bridgeUrl)) {
+            return connection;
+          }
+          const wallet = connectedWallet !== null && connectedWallet !== void 0 ? connectedWallet : yield this.walletsListManager.getRemoteWallet(connection.connectEvent.payload.device.appName);
           if (wallet.bridgeUrl === connection.session.bridgeUrl) {
             return connection;
           }
@@ -4693,28 +5737,74 @@
       });
     }
   };
-  function isWalletInfoCurrentlyInjected(value) {
-    return isWalletInfoInjectable(value) && value.injected;
-  }
-  function isWalletInfoCurrentlyEmbedded(value) {
-    return isWalletInfoCurrentlyInjected(value) && value.embedded;
-  }
-  function isWalletInfoInjectable(value) {
-    return "jsBridgeKey" in value;
-  }
-  function isWalletInfoRemote(value) {
-    return "bridgeUrl" in value;
-  }
-  function isWalletInfoInjected(value) {
-    return "jsBridgeKey" in value;
-  }
   var FALLBACK_WALLETS_LIST = [
     {
+      app_name: "telegram",
+      name: "Telegram",
+      image: "https://telegram.org/img/t_logo_2x.png",
+      about_url: "https://telegram.org",
+      universal_url: "https://t.me/sendgrams",
+      deepLink: "tg://sendgrams",
+      bridge: [
+        {
+          type: "js",
+          key: "telegram"
+        },
+        {
+          type: "sse",
+          url: "https://tonbridge.telegram.org"
+        }
+      ],
+      platforms: ["ios", "android", "chrome", "firefox", "macos", "windows", "linux"],
+      features: [
+        {
+          name: "SendTransaction",
+          maxMessages: 255,
+          extraCurrencySupported: false
+        },
+        {
+          name: "SignData",
+          types: ["text", "binary", "cell"]
+        }
+      ]
+    },
+    {
+      app_name: "gramwallet",
+      name: "Gram Wallet",
+      image: "https://config.ton.org/assets/gramwallet.png",
+      about_url: "https://gramwallet.io",
+      universal_url: "https://connect.gramwallet.io",
+      deepLink: "gramwallet-tc://",
+      bridge: [
+        {
+          type: "js",
+          key: "gramwallet"
+        },
+        {
+          type: "sse",
+          url: "https://tonconnectbridge.mytonwallet.org/bridge/"
+        }
+      ],
+      platforms: ["ios", "android"],
+      ui: { isButtonTransparent: true },
+      features: [
+        {
+          name: "SendTransaction",
+          maxMessages: 255,
+          extraCurrencySupported: false
+        },
+        {
+          name: "SignData",
+          types: ["text", "binary", "cell"]
+        }
+      ]
+    },
+    {
       app_name: "telegram-wallet",
-      name: "Wallet",
-      image: "https://wallet.tg/images/logo-288.png",
-      about_url: "https://wallet.tg/",
-      universal_url: "https://t.me/wallet?attach=wallet",
+      name: "Walt (ex. Wallet)",
+      image: "https://config.ton.org/assets/telegram_wallet.png",
+      about_url: "https://walt.io/",
+      universal_url: "https://t.me/walt?attach=wallet",
       bridge: [
         {
           type: "sse",
@@ -4736,7 +5826,7 @@
     },
     {
       app_name: "tonkeeper",
-      name: "Tonkeeper",
+      name: "Keeper",
       image: "https://tonkeeper.com/assets/tonconnect-icon.png",
       tondns: "tonkeeper.ton",
       about_url: "https://tonkeeper.com",
@@ -4752,7 +5842,7 @@
           key: "tonkeeper"
         }
       ],
-      platforms: ["ios", "android", "chrome", "firefox", "macos"],
+      platforms: ["ios", "android", "chrome", "firefox", "macos", "windows", "linux"],
       features: [
         {
           name: "SendTransaction",
@@ -4767,9 +5857,9 @@
     },
     {
       app_name: "mytonwallet",
-      name: "MyTonWallet",
-      image: "https://static.mytonwallet.io/icon-256.png",
-      about_url: "https://mytonwallet.io",
+      name: "My Wallet",
+      image: "https://config.ton.org/assets/mytonwallet.png",
+      about_url: "https://mywallet.io/?utm_source=tc",
       universal_url: "https://connect.mytonwallet.org",
       deepLink: "mytonwallet-tc://",
       bridge: [
@@ -5686,8 +6776,13 @@
           aboutUrl: walletConfigDTO2.about_url,
           tondns: walletConfigDTO2.tondns,
           platforms: walletConfigDTO2.platforms,
-          features: walletConfigDTO2.features
+          features: walletConfigDTO2.features,
+          ui: walletConfigDTO2.ui && typeof walletConfigDTO2.ui === "object" ? { isButtonTransparent: walletConfigDTO2.ui.isButtonTransparent === true } : void 0
         };
+        const rank = walletConfigDTO2.rank;
+        if (typeof rank === "number" && Number.isInteger(rank) && rank >= 1) {
+          walletConfig.rank = rank;
+        }
         walletConfigDTO2.bridge.forEach((bridge) => {
           if (bridge.type === "sse") {
             walletConfig.bridgeUrl = bridge.url;
@@ -5969,8 +7064,28 @@
       trace_id: traceId !== null && traceId !== void 0 ? traceId : null
     };
   }
-  function createConnectionCompletedEvent(version, wallet, sessionInfo, traceId) {
-    return Object.assign({ type: "connection-completed", is_success: true, trace_id: traceId !== null && traceId !== void 0 ? traceId : null }, createConnectionInfo(version, wallet, sessionInfo));
+  function createConnectionInitiatedEvent(version, source, traceId) {
+    return {
+      type: "connection-initiated",
+      connection_source_kind: source.kind,
+      bridge_key: source.jsBridgeKey,
+      bridge_url: source.bridgeUrl,
+      custom_data: createVersionInfo(version),
+      trace_id: traceId !== null && traceId !== void 0 ? traceId : null
+    };
+  }
+  function createConnectionLinkGeneratedEvent(version, source, traceId) {
+    return {
+      type: "connection-link-generated",
+      connection_source_kind: source.kind,
+      bridge_key: source.jsBridgeKey,
+      bridge_url: source.bridgeUrl,
+      custom_data: createVersionInfo(version),
+      trace_id: traceId !== null && traceId !== void 0 ? traceId : null
+    };
+  }
+  function createConnectionCompletedEvent(version, wallet, sessionInfo, traceId, isRestore) {
+    return Object.assign({ type: "connection-completed", is_success: true, is_restore: !!isRestore, trace_id: traceId !== null && traceId !== void 0 ? traceId : null }, createConnectionInfo(version, wallet, sessionInfo));
   }
   function createConnectionErrorEvent(version, error_message, errorCode, sessionInfo, traceId) {
     var _a, _b;
@@ -6080,6 +7195,27 @@
       wallet_type: (_a = lastSelectedWallet === null || lastSelectedWallet === void 0 ? void 0 : lastSelectedWallet.appName) !== null && _a !== void 0 ? _a : null
     };
   }
+  function createWalletPreselectedEvent(version, walletAppName, surface, selectionSource, traceId) {
+    return {
+      type: "wallet-preselected",
+      wallet_app_name: walletAppName,
+      surface,
+      selection_source: selectionSource,
+      custom_data: createVersionInfo(version),
+      trace_id: traceId
+    };
+  }
+  function createWalletSelectedEvent(version, walletAppName, surface, selectionSource, traceId, connectionMode) {
+    return {
+      type: "wallet-selected",
+      wallet_app_name: walletAppName,
+      surface,
+      selection_source: selectionSource,
+      connection_mode: connectionMode,
+      custom_data: createVersionInfo(version),
+      trace_id: traceId
+    };
+  }
   var TonConnectTracker = class {
     /**
      * Version of the library.
@@ -6156,6 +7292,28 @@
     trackConnectionStarted(...args) {
       try {
         const event = createConnectionStartedEvent(this.version, ...args);
+        this.dispatchUserActionEvent(event);
+      } catch (e) {
+      }
+    }
+    /**
+     * Track connection initiated event.
+     * @param args
+     */
+    trackConnectionInitiated(...args) {
+      try {
+        const event = createConnectionInitiatedEvent(this.version, ...args);
+        this.dispatchUserActionEvent(event);
+      } catch (e) {
+      }
+    }
+    /**
+     * Track connection link generated event.
+     * @param args
+     */
+    trackConnectionLinkGenerated(...args) {
+      try {
+        const event = createConnectionLinkGeneratedEvent(this.version, ...args);
         this.dispatchUserActionEvent(event);
       } catch (e) {
       }
@@ -6293,681 +7451,7 @@
       }
     }
   };
-  var tonConnectSdkVersion = "4.0.0";
-  var bounceableTag = 17;
-  var noBounceableTag = 81;
-  var testOnlyTag = 128;
-  function toUserFriendlyAddress(hexAddress, testOnly = false) {
-    const { wc, hex } = parseHexAddress(hexAddress);
-    let tag = noBounceableTag;
-    if (testOnly) {
-      tag |= testOnlyTag;
-    }
-    const addr = new Int8Array(34);
-    addr[0] = tag;
-    addr[1] = wc;
-    addr.set(hex, 2);
-    const addressWithChecksum = new Uint8Array(36);
-    addressWithChecksum.set(addr);
-    addressWithChecksum.set(crc16(addr), 34);
-    let addressBase64 = Base64.encode(addressWithChecksum);
-    return addressBase64.replace(/\+/g, "-").replace(/\//g, "_");
-  }
-  function isValidUserFriendlyAddress(address) {
-    try {
-      parseUserFriendlyAddress(address);
-      return true;
-    } catch (_a) {
-      return false;
-    }
-  }
-  function isValidRawAddress(address) {
-    try {
-      parseHexAddress(address);
-      return true;
-    } catch (_a) {
-      return false;
-    }
-  }
-  function toRawAddress({ wc, hex }) {
-    return `${wc}:${hex}`;
-  }
-  function parseUserFriendlyAddress(address) {
-    const base64 = address.replace(/-/g, "+").replace(/_/g, "/");
-    let decoded;
-    try {
-      decoded = Base64.decode(base64).toUint8Array();
-    } catch (_a) {
-      throw new WrongAddressError(`Invalid base64 encoding in address: ${address}`);
-    }
-    if (decoded.length !== 36) {
-      throw new WrongAddressError(`Invalid address length: ${address}`);
-    }
-    const addr = decoded.slice(0, 34);
-    const checksum = decoded.slice(34, 36);
-    const calculatedChecksum = crc16(addr);
-    if (!checksum.every((byte, i) => byte === calculatedChecksum[i])) {
-      throw new WrongAddressError(`Invalid checksum in address: ${address}`);
-    }
-    let tag = addr[0];
-    let isTestOnly = false;
-    let isBounceable = false;
-    if (tag & testOnlyTag) {
-      isTestOnly = true;
-      tag = tag ^ testOnlyTag;
-    }
-    if (tag !== bounceableTag && tag !== noBounceableTag) {
-      throw new WrongAddressError(`Unknown address tag: ${tag}`);
-    }
-    isBounceable = tag === bounceableTag;
-    let wc = null;
-    if (addr[1] === 255) {
-      wc = -1;
-    } else {
-      wc = addr[1];
-    }
-    const hex = addr.slice(2);
-    if (wc !== 0 && wc !== -1) {
-      throw new WrongAddressError(`Invalid workchain: ${wc}`);
-    }
-    return {
-      wc,
-      hex: Array.from(hex).map((b) => b.toString(16).padStart(2, "0")).join(""),
-      testOnly: isTestOnly,
-      isBounceable
-    };
-  }
-  function parseHexAddress(hexAddress) {
-    if (!hexAddress.includes(":")) {
-      throw new WrongAddressError(`Wrong address ${hexAddress}. Address must include ":".`);
-    }
-    const parts = hexAddress.split(":");
-    if (parts.length !== 2) {
-      throw new WrongAddressError(`Wrong address ${hexAddress}. Address must include ":" only once.`);
-    }
-    const wc = parseInt(parts[0]);
-    if (wc !== 0 && wc !== -1) {
-      throw new WrongAddressError(`Wrong address ${hexAddress}. WC must be eq 0 or -1, but ${wc} received.`);
-    }
-    const hex = parts[1];
-    if ((hex === null || hex === void 0 ? void 0 : hex.length) !== 64) {
-      throw new WrongAddressError(`Wrong address ${hexAddress}. Hex part must be 64bytes length, but ${hex === null || hex === void 0 ? void 0 : hex.length} received.`);
-    }
-    return {
-      wc,
-      hex: hexToBytes(hex)
-    };
-  }
-  function crc16(data) {
-    const poly = 4129;
-    let reg = 0;
-    const message = new Uint8Array(data.length + 2);
-    message.set(data);
-    for (let byte of message) {
-      let mask = 128;
-      while (mask > 0) {
-        reg <<= 1;
-        if (byte & mask) {
-          reg += 1;
-        }
-        mask >>= 1;
-        if (reg > 65535) {
-          reg &= 65535;
-          reg ^= poly;
-        }
-      }
-    }
-    return new Uint8Array([Math.floor(reg / 256), reg % 256]);
-  }
-  var toByteMap = {};
-  for (let ord = 0; ord <= 255; ord++) {
-    let s = ord.toString(16);
-    if (s.length < 2) {
-      s = "0" + s;
-    }
-    toByteMap[s] = ord;
-  }
-  function hexToBytes(hex) {
-    hex = hex.toLowerCase();
-    const length2 = hex.length;
-    if (length2 % 2 !== 0) {
-      throw new ParseHexError("Hex string must have length a multiple of 2: " + hex);
-    }
-    const length = length2 / 2;
-    const result = new Uint8Array(length);
-    for (let i = 0; i < length; i++) {
-      const doubled = i * 2;
-      const hexSubstring = hex.substring(doubled, doubled + 2);
-      if (!toByteMap.hasOwnProperty(hexSubstring)) {
-        throw new ParseHexError("Invalid hex character: " + hexSubstring);
-      }
-      result[i] = toByteMap[hexSubstring];
-    }
-    return result;
-  }
-  var BASE64_REGEX = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
-  var BASE64URL_REGEX = /^[A-Za-z0-9\-_]+$/;
-  var BOC_PREFIX = "te6cc";
-  var INTEGER_REGEX = /^-?\d+$/;
-  var POSITIVE_INTEGER_REGEX = /^\d+$/;
-  var MAX_DOMAIN_BYTES = 128;
-  var MAX_PAYLOAD_BYTES = 128;
-  var MAX_TOTAL_BYTES = 222;
-  function isValidNumber(value) {
-    return typeof value === "number" && !isNaN(value);
-  }
-  function isValidString(value) {
-    return typeof value === "string" && value.length > 0;
-  }
-  function isValidAddress(value) {
-    return isValidString(value) && (isValidRawAddress(value) || isValidUserFriendlyAddress(value));
-  }
-  function isValidNetwork(value) {
-    return isValidString(value) && /^-?\d+$/.test(value);
-  }
-  function isValidBoc(value) {
-    return typeof value === "string" && (BASE64_REGEX.test(value) || BASE64URL_REGEX.test(value)) && value.startsWith(BOC_PREFIX);
-  }
-  function isValidObject(value) {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-  }
-  function isValidArray(value) {
-    return Array.isArray(value);
-  }
-  function hasExtraProperties(obj, allowedKeys) {
-    return Object.keys(obj).some((key) => !allowedKeys.includes(key));
-  }
-  function validateSignMessageRequest(data) {
-    return validateSendTransactionRequest(data);
-  }
-  function validateSendTransactionRequest(data) {
-    if (!isValidObject(data)) {
-      return "Request must be an object";
-    }
-    const allowedKeys = ["validUntil", "network", "from", "messages", "items"];
-    if (hasExtraProperties(data, allowedKeys)) {
-      return "Request contains extra properties";
-    }
-    if (data.validUntil) {
-      if (!isValidNumber(data.validUntil)) {
-        return "Incorrect 'validUntil'";
-      }
-      const now = Math.floor(Date.now() / 1e3);
-      const fiveMinutesFromNow = now + 300;
-      if (data.validUntil > fiveMinutesFromNow) {
-        console.warn(`validUntil (${data.validUntil}) is more than 5 minutes from now (${now})`);
-      }
-    }
-    if (data.network !== void 0) {
-      if (!isValidNetwork(data.network)) {
-        return "Invalid 'network' format";
-      }
-    }
-    if (data.from !== void 0 && !isValidAddress(data.from)) {
-      return "Invalid 'from' address format";
-    }
-    const hasMessagesField = isValidArray(data.messages);
-    const hasItemsField = isValidArray(data.items);
-    if (hasMessagesField && hasItemsField) {
-      return "Request must contain either 'messages' or 'items', not both";
-    }
-    if (!hasMessagesField && !hasItemsField) {
-      return "Request must contain 'messages' or 'items'";
-    }
-    if (hasMessagesField) {
-      if (data.messages.length === 0) {
-        return "'messages' must not be empty";
-      }
-      for (let i = 0; i < data.messages.length; i++) {
-        const message = data.messages[i];
-        const messageError = validateTransactionMessage(message, i);
-        if (messageError) {
-          return messageError;
-        }
-      }
-    }
-    if (hasItemsField) {
-      const error = validateStructuredItems(data.items);
-      if (error) {
-        return error;
-      }
-    }
-    return null;
-  }
-  function validateTransactionMessage(message, index) {
-    if (!isValidObject(message)) {
-      return `Message at index ${index} must be an object`;
-    }
-    const allowedKeys = ["address", "amount", "stateInit", "payload", "extraCurrency"];
-    if (hasExtraProperties(message, allowedKeys)) {
-      return `Message at index ${index} contains extra properties`;
-    }
-    if (!isValidString(message.address)) {
-      return `'address' is required in message at index ${index}`;
-    }
-    if (!isValidUserFriendlyAddress(message.address)) {
-      return `Wrong 'address' format in message at index ${index}`;
-    }
-    if (!isValidString(message.amount)) {
-      return `'amount' is required in message at index ${index}`;
-    }
-    if (!/^[0-9]+$/.test(message.amount)) {
-      return `Incorrect 'amount' in message at index ${index}`;
-    }
-    if (message.stateInit !== void 0) {
-      if (!isValidString(message.stateInit) || !isValidBoc(message.stateInit)) {
-        return `Invalid 'stateInit' in message at index ${index}`;
-      }
-    }
-    if (message.payload !== void 0) {
-      if (!isValidString(message.payload) || !isValidBoc(message.payload)) {
-        return `Invalid 'payload' in message at index ${index}`;
-      }
-    }
-    if (message.extraCurrency !== void 0) {
-      if (!isValidObject(message.extraCurrency)) {
-        return `Invalid 'extraCurrency' in message at index ${index}`;
-      }
-      for (const [key, value] of Object.entries(message.extraCurrency)) {
-        if (!INTEGER_REGEX.test(key) || typeof value !== "string" || !POSITIVE_INTEGER_REGEX.test(value)) {
-          return `Invalid 'extraCurrency' format in message at index ${index}`;
-        }
-      }
-    }
-    return null;
-  }
-  function validateStructuredItems(items) {
-    if (items.length === 0) {
-      return "'items' must not be empty";
-    }
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      const itemError = validateStructuredItem(item, i);
-      if (itemError) {
-        return itemError;
-      }
-    }
-    return null;
-  }
-  function validateStructuredItem(item, index) {
-    if (!isValidObject(item)) {
-      return `Item at index ${index} must be an object`;
-    }
-    if (!isValidString(item.type)) {
-      return `'type' is required in item at index ${index}`;
-    }
-    switch (item.type) {
-      case "ton":
-        return validateTonItem(item, index);
-      case "jetton":
-        return validateJettonItem(item, index);
-      case "nft":
-        return validateNftItem(item, index);
-      default:
-        return `Unknown item type '${item.type}' at index ${index}`;
-    }
-  }
-  function validateTonItem(item, index) {
-    const allowedKeys = ["type", "address", "amount", "payload", "stateInit", "extraCurrency"];
-    if (hasExtraProperties(item, allowedKeys)) {
-      return `Ton item at index ${index} contains extra properties`;
-    }
-    if (!isValidString(item.address)) {
-      return `'address' is required in ton item at index ${index}`;
-    }
-    if (!isValidUserFriendlyAddress(item.address)) {
-      return `Wrong 'address' format in ton item at index ${index}`;
-    }
-    if (!isValidString(item.amount)) {
-      return `'amount' is required in ton item at index ${index}`;
-    }
-    if (!/^[0-9]+$/.test(item.amount)) {
-      return `Incorrect 'amount' in ton item at index ${index}`;
-    }
-    if (item.payload !== void 0) {
-      if (!isValidString(item.payload) || !isValidBoc(item.payload)) {
-        return `Invalid 'payload' in ton item at index ${index}`;
-      }
-    }
-    if (item.stateInit !== void 0) {
-      if (!isValidString(item.stateInit) || !isValidBoc(item.stateInit)) {
-        return `Invalid 'stateInit' in ton item at index ${index}`;
-      }
-    }
-    if (item.extraCurrency !== void 0) {
-      if (!isValidObject(item.extraCurrency)) {
-        return `Invalid 'extraCurrency' in ton item at index ${index}`;
-      }
-      for (const [key, value] of Object.entries(item.extraCurrency)) {
-        if (!INTEGER_REGEX.test(key) || typeof value !== "string" || !POSITIVE_INTEGER_REGEX.test(value)) {
-          return `Invalid 'extraCurrency' format in ton item at index ${index}`;
-        }
-      }
-    }
-    return null;
-  }
-  function validateJettonItem(item, index) {
-    const allowedKeys = [
-      "type",
-      "master",
-      "destination",
-      "amount",
-      "attachAmount",
-      "responseDestination",
-      "customPayload",
-      "forwardAmount",
-      "forwardPayload",
-      "queryId"
-    ];
-    if (hasExtraProperties(item, allowedKeys)) {
-      return `Jetton item at index ${index} contains extra properties`;
-    }
-    if (!isValidString(item.master)) {
-      return `'master' is required in jetton item at index ${index}`;
-    }
-    if (!isValidAddress(item.master)) {
-      return `Wrong 'master' address format in jetton item at index ${index}`;
-    }
-    if (!isValidString(item.destination)) {
-      return `'destination' is required in jetton item at index ${index}`;
-    }
-    if (!isValidAddress(item.destination)) {
-      return `Wrong 'destination' address format in jetton item at index ${index}`;
-    }
-    if (!isValidString(item.amount)) {
-      return `'amount' is required in jetton item at index ${index}`;
-    }
-    if (!/^[0-9]+$/.test(item.amount)) {
-      return `Incorrect 'amount' in jetton item at index ${index}`;
-    }
-    if (item.attachAmount !== void 0 && (!isValidString(item.attachAmount) || !/^[0-9]+$/.test(item.attachAmount))) {
-      return `Invalid 'attachAmount' in jetton item at index ${index}`;
-    }
-    if (item.responseDestination !== void 0 && !isValidAddress(item.responseDestination)) {
-      return `Wrong 'responseDestination' address format in jetton item at index ${index}`;
-    }
-    if (item.customPayload !== void 0) {
-      if (!isValidString(item.customPayload) || !isValidBoc(item.customPayload)) {
-        return `Invalid 'customPayload' in jetton item at index ${index}`;
-      }
-    }
-    if (item.forwardAmount !== void 0) {
-      if (!isValidString(item.forwardAmount) || !/^[0-9]+$/.test(item.forwardAmount)) {
-        return `Invalid 'forwardAmount' in jetton item at index ${index}`;
-      }
-    }
-    if (item.forwardPayload !== void 0) {
-      if (!isValidString(item.forwardPayload) || !isValidBoc(item.forwardPayload)) {
-        return `Invalid 'forwardPayload' in jetton item at index ${index}`;
-      }
-    }
-    if (item.queryId !== void 0) {
-      if (!isValidString(item.queryId) || !/^[0-9]+$/.test(item.queryId)) {
-        return `Invalid 'queryId' in jetton item at index ${index}`;
-      }
-    }
-    return null;
-  }
-  function validateNftItem(item, index) {
-    const allowedKeys = [
-      "type",
-      "nftAddress",
-      "newOwner",
-      "attachAmount",
-      "responseDestination",
-      "customPayload",
-      "forwardAmount",
-      "forwardPayload",
-      "queryId"
-    ];
-    if (hasExtraProperties(item, allowedKeys)) {
-      return `NFT item at index ${index} contains extra properties`;
-    }
-    if (!isValidString(item.nftAddress)) {
-      return `'nftAddress' is required in nft item at index ${index}`;
-    }
-    if (!isValidAddress(item.nftAddress)) {
-      return `Wrong 'nftAddress' address format in nft item at index ${index}`;
-    }
-    if (!isValidString(item.newOwner)) {
-      return `'newOwner' is required in nft item at index ${index}`;
-    }
-    if (!isValidAddress(item.newOwner)) {
-      return `Wrong 'newOwner' address format in nft item at index ${index}`;
-    }
-    if (item.attachAmount !== void 0) {
-      if (!isValidString(item.attachAmount) || !/^[0-9]+$/.test(item.attachAmount)) {
-        return `Invalid 'attachAmount' in nft item at index ${index}`;
-      }
-    }
-    if (item.responseDestination !== void 0 && !isValidAddress(item.responseDestination)) {
-      return `Wrong 'responseDestination' address format in nft item at index ${index}`;
-    }
-    if (item.customPayload !== void 0) {
-      if (!isValidString(item.customPayload) || !isValidBoc(item.customPayload)) {
-        return `Invalid 'customPayload' in nft item at index ${index}`;
-      }
-    }
-    if (item.forwardAmount !== void 0) {
-      if (!isValidString(item.forwardAmount) || !/^[0-9]+$/.test(item.forwardAmount)) {
-        return `Invalid 'forwardAmount' in nft item at index ${index}`;
-      }
-    }
-    if (item.forwardPayload !== void 0) {
-      if (!isValidString(item.forwardPayload) || !isValidBoc(item.forwardPayload)) {
-        return `Invalid 'forwardPayload' in nft item at index ${index}`;
-      }
-    }
-    if (item.queryId !== void 0) {
-      if (!isValidString(item.queryId) || !/^[0-9]+$/.test(item.queryId)) {
-        return `Invalid 'queryId' in nft item at index ${index}`;
-      }
-    }
-    return null;
-  }
-  function validateConnectAdditionalRequest(data) {
-    if (!isValidObject(data)) {
-      return "Request must be an object";
-    }
-    const allowedKeys = ["tonProof"];
-    if (hasExtraProperties(data, allowedKeys)) {
-      return "Request contains extra properties";
-    }
-    if (data.tonProof !== void 0) {
-      if (typeof data.tonProof !== "string") {
-        return "Invalid 'tonProof'";
-      }
-      const payload = data.tonProof;
-      if (payload.length === 0) {
-        return "Empty 'tonProof' payload";
-      }
-      const domain = getDomain();
-      if (!domain) {
-        return null;
-      }
-      const domainBytes = new TextEncoder().encode(domain).length;
-      if (domainBytes > MAX_DOMAIN_BYTES) {
-        return "Current domain exceeds 128 bytes limit";
-      }
-      const payloadBytes = new TextEncoder().encode(payload).length;
-      if (payloadBytes > MAX_PAYLOAD_BYTES) {
-        return "'tonProof' payload exceeds 128 bytes limit";
-      }
-      if (domainBytes + payloadBytes > MAX_TOTAL_BYTES) {
-        return "'tonProof' domain + payload exceeds 222 bytes limit";
-      }
-    }
-    return null;
-  }
-  function validateEmbeddedRequest(data) {
-    if (!isValidObject(data)) {
-      return "Embedded request must be an object";
-    }
-    if (hasExtraProperties(data, ["method", "request"])) {
-      return "Embedded request contains extra properties";
-    }
-    if (!isValidString(data.method)) {
-      return "Embedded request: 'method' is required";
-    }
-    if (!("request" in data)) {
-      return "Embedded request: 'request' is required";
-    }
-    const prefixError = (inner) => inner === null ? null : `Embedded ${data.method}: ${inner}`;
-    switch (data.method) {
-      case "sendTransaction":
-        return prefixError(validateSendTransactionRequest(data.request));
-      case "signData":
-        return prefixError(validateSignDataPayload(data.request));
-      case "signMessage":
-        return prefixError(validateSignMessageRequest(data.request));
-    }
-    return `Invalid 'method' value: ${data.method}`;
-  }
-  function validateSignDataPayload(data) {
-    if (!isValidObject(data)) {
-      return "Payload must be an object";
-    }
-    if (!isValidString(data.type)) {
-      return "'type' is required";
-    }
-    switch (data.type) {
-      case "text":
-        return validateSignDataPayloadText(data);
-      case "binary":
-        return validateSignDataPayloadBinary(data);
-      case "cell":
-        return validateSignDataPayloadCell(data);
-      default:
-        return "Invalid 'type' value";
-    }
-  }
-  function validateSignDataPayloadText(data) {
-    const allowedKeys = ["type", "text", "network", "from"];
-    if (hasExtraProperties(data, allowedKeys)) {
-      return "Text payload contains extra properties";
-    }
-    if (!isValidString(data.text)) {
-      return "'text' is required";
-    }
-    if (data.network !== void 0) {
-      if (!isValidNetwork(data.network)) {
-        return "Invalid 'network' format";
-      }
-    }
-    if (data.from !== void 0 && !isValidAddress(data.from)) {
-      return "Invalid 'from'";
-    }
-    return null;
-  }
-  function validateSignDataPayloadBinary(data) {
-    const allowedKeys = ["type", "bytes", "network", "from"];
-    if (hasExtraProperties(data, allowedKeys)) {
-      return "Binary payload contains extra properties";
-    }
-    if (!isValidString(data.bytes)) {
-      return "'bytes' is required";
-    }
-    if (data.network !== void 0) {
-      if (!isValidNetwork(data.network)) {
-        return "Invalid 'network' format";
-      }
-    }
-    if (data.from !== void 0 && !isValidAddress(data.from)) {
-      return "Invalid 'from'";
-    }
-    return null;
-  }
-  function validateSignDataPayloadCell(data) {
-    const allowedKeys = ["type", "schema", "cell", "network", "from"];
-    if (hasExtraProperties(data, allowedKeys)) {
-      return "Cell payload contains extra properties";
-    }
-    if (!isValidString(data.schema)) {
-      return "'schema' is required";
-    }
-    if (!isValidString(data.cell)) {
-      return "'cell' is required";
-    }
-    if (!isValidBoc(data.cell)) {
-      return "Invalid 'cell' format (must be valid base64)";
-    }
-    if (data.network !== void 0) {
-      if (!isValidNetwork(data.network)) {
-        return "Invalid 'network' format";
-      }
-    }
-    if (data.from !== void 0 && !isValidAddress(data.from)) {
-      return "Invalid 'from'";
-    }
-    return null;
-  }
-  function validateTonProofItemReply(data) {
-    if (!isValidObject(data)) {
-      return "ton_proof item must be an object";
-    }
-    const allowedKeys = ["error", "proof", "name"];
-    if (hasExtraProperties(data, allowedKeys)) {
-      return "ton_proof item contains extra properties";
-    }
-    const hasProof = Object.prototype.hasOwnProperty.call(data, "proof");
-    const hasError = Object.prototype.hasOwnProperty.call(data, "error");
-    if (!hasProof && !hasError) {
-      return "'ton_proof' item must contain either 'proof' or 'error'";
-    }
-    if (hasProof && hasError) {
-      return "'ton_proof' item must contain either 'proof' or 'error', not both";
-    }
-    if (hasProof) {
-      const proof = data.proof;
-      if (!isValidObject(proof)) {
-        return "Invalid 'proof' object";
-      }
-      if (!isValidNumber(proof.timestamp)) {
-        return "Invalid 'proof.timestamp'";
-      }
-      const domain = proof.domain;
-      if (!isValidObject(domain)) {
-        return "Invalid 'proof.domain'";
-      }
-      if (!isValidNumber(domain.lengthBytes)) {
-        return "Invalid 'proof.domain.lengthBytes'";
-      }
-      if (!isValidString(domain.value)) {
-        return "Invalid 'proof.domain.value'";
-      }
-      try {
-        const encoderAvailable = typeof TextEncoder !== "undefined";
-        const actualLength = encoderAvailable ? new TextEncoder().encode(domain.value).length : domain.value.length;
-        if (actualLength !== domain.lengthBytes) {
-          return "'proof.domain.lengthBytes' does not match 'proof.domain.value'";
-        }
-      } catch (_a) {
-      }
-      if (!isValidString(proof.payload)) {
-        return "Invalid 'proof.payload'";
-      }
-      if (!isValidString(proof.signature) || !BASE64_REGEX.test(proof.signature)) {
-        return "Invalid 'proof.signature' format";
-      }
-    }
-    if (hasError) {
-      const error = data.error;
-      if (!isValidObject(error)) {
-        return "Invalid 'error' object";
-      }
-      const allowedErrorKeys = ["code", "message"];
-      if (hasExtraProperties(error, allowedErrorKeys)) {
-        return "ton_proof error contains extra properties";
-      }
-      if (!isValidNumber(error.code)) {
-        return "Invalid 'error.code'";
-      }
-      if (!isValidString(error.message)) {
-        return "Invalid 'error.message'";
-      }
-    }
-    return null;
-  }
+  var tonConnectSdkVersion = "5.1.0";
   function normalizeStructuredItem(item) {
     switch (item.type) {
       case "ton": {
@@ -7312,9 +7796,54 @@
         wallet_redirect_link: detail.wallet_redirect_link
       });
     });
+    eventDispatcher.addEventListener("ton-connect-ui-wallet-preselected", (event) => {
+      const { detail } = event;
+      analytics.emitWalletPreselected({
+        versions: buildVersionInfo(detail.custom_data),
+        wallet_app_name: detail.wallet_app_name,
+        surface: detail.surface,
+        selection_source: detail.selection_source,
+        trace_id: detail.trace_id
+      });
+    });
+    eventDispatcher.addEventListener("ton-connect-ui-wallet-selected", (event) => {
+      const { detail } = event;
+      analytics.emitWalletSelected({
+        versions: buildVersionInfo(detail.custom_data),
+        wallet_app_name: detail.wallet_app_name,
+        surface: detail.surface,
+        selection_source: detail.selection_source,
+        connection_mode: detail.connection_mode,
+        trace_id: detail.trace_id
+      });
+    });
+    const forwardConnectionInitiated = (event) => {
+      var _a;
+      const { detail } = event;
+      analytics.emitConnectionInitiated({
+        versions: buildVersionInfo(detail.custom_data),
+        connection_source_kind: detail.connection_source_kind,
+        bridge_key: detail.bridge_key,
+        bridge_url: detail.bridge_url,
+        trace_id: (_a = detail.trace_id) !== null && _a !== void 0 ? _a : void 0
+      });
+    };
+    eventDispatcher.addEventListener("ton-connect-connection-initiated", forwardConnectionInitiated);
+    eventDispatcher.addEventListener("ton-connect-ui-connection-initiated", forwardConnectionInitiated);
+    eventDispatcher.addEventListener("ton-connect-connection-link-generated", (event) => {
+      var _a;
+      const { detail } = event;
+      analytics.emitConnectionLinkGenerated({
+        versions: buildVersionInfo(detail.custom_data),
+        connection_source_kind: detail.connection_source_kind,
+        bridge_key: detail.bridge_key,
+        bridge_url: detail.bridge_url,
+        trace_id: (_a = detail.trace_id) !== null && _a !== void 0 ? _a : void 0
+      });
+    });
     eventDispatcher.addEventListener("ton-connect-connection-completed", (event) => {
       const { detail } = event;
-      analytics.emitConnectionCompleted(buildTonConnectEvent(detail));
+      analytics.emitConnectionCompleted(Object.assign(Object.assign({}, buildTonConnectEvent(detail)), { is_restore: detail.is_restore }));
     });
     eventDispatcher.addEventListener("ton-connect-connection-error", (event) => {
       var _a, _b;
@@ -7378,9 +7907,172 @@
       analytics === null || analytics === void 0 ? void 0 : analytics.emitSignDataRequestFailed(Object.assign(Object.assign({}, buildTonConnectEvent(detail)), { sign_data_type: detail.data.type, sign_data_value: signDataValue, sign_data_schema: signDataSchema, error_code: (_a = detail.error_code) !== null && _a !== void 0 ? _a : 0, error_message: detail.error_message }));
     });
   }
+  var LAUNCH_PARAMS_STORAGE_KEY = "ton-connect-session_storage_launchParams";
+  function urlSafeDecode(urlencoded) {
+    try {
+      urlencoded = urlencoded.replace(/\+/g, "%20");
+      return decodeURIComponent(urlencoded);
+    } catch (e) {
+      return urlencoded;
+    }
+  }
+  function urlParseQueryString(queryString) {
+    const params = {};
+    if (!queryString.length) {
+      return params;
+    }
+    const queryStringParams = queryString.split("&");
+    for (const param of queryStringParams) {
+      const pair = param.split("=");
+      const paramName = urlSafeDecode(pair[0]);
+      params[paramName] = pair[1] == null ? null : urlSafeDecode(pair[1]);
+    }
+    return params;
+  }
+  function urlParseHashParams(locationHash) {
+    locationHash = locationHash.replace(/^#/, "");
+    const params = {};
+    if (!locationHash.length) {
+      return params;
+    }
+    if (locationHash.indexOf("=") < 0 && locationHash.indexOf("?") < 0) {
+      params._path = urlSafeDecode(locationHash);
+      return params;
+    }
+    const qIndex = locationHash.indexOf("?");
+    if (qIndex >= 0) {
+      params._path = urlSafeDecode(locationHash.substring(0, qIndex));
+      locationHash = locationHash.substring(qIndex + 1);
+    }
+    for (const [key, value] of Object.entries(urlParseQueryString(locationHash))) {
+      if (value != null) {
+        params[key] = value;
+      }
+    }
+    return params;
+  }
+  function sessionStorageGet(key) {
+    var _a, _b, _c;
+    try {
+      return JSON.parse((_c = (_b = (_a = getWindow()) === null || _a === void 0 ? void 0 : _a.sessionStorage) === null || _b === void 0 ? void 0 : _b.getItem) === null || _c === void 0 ? void 0 : _c.call(_b, key));
+    } catch (e) {
+    }
+    return null;
+  }
+  function mergeMissing(target, source) {
+    for (const [key, value] of Object.entries(source)) {
+      if (value != null && target[key] === void 0) {
+        target[key] = value;
+      }
+    }
+  }
+  function readTappsParams() {
+    var _a, _b, _c;
+    let raw;
+    try {
+      raw = (_c = (_b = (_a = getWindow()) === null || _a === void 0 ? void 0 : _a.sessionStorage) === null || _b === void 0 ? void 0 : _b.getItem) === null || _c === void 0 ? void 0 : _c.call(_b, "tapps/launchParams");
+    } catch (e) {
+    }
+    if (!raw) {
+      return {};
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed !== "string") {
+        return {};
+      }
+      raw = parsed;
+    } catch (e) {
+    }
+    return urlParseQueryString(raw);
+  }
+  function readHashParams() {
+    var _a, _b, _c, _d;
+    try {
+      return urlParseHashParams((_d = (_c = (_b = (_a = getWindow()) === null || _a === void 0 ? void 0 : _a.location) === null || _b === void 0 ? void 0 : _b.hash) === null || _c === void 0 ? void 0 : _c.toString()) !== null && _d !== void 0 ? _d : "");
+    } catch (e) {
+      return {};
+    }
+  }
+  function readInitParams() {
+    var _a, _b, _c, _d;
+    const initParams = readHashParams();
+    mergeMissing(initParams, readTappsParams());
+    mergeMissing(initParams, (_a = sessionStorageGet("__telegram__initParams")) !== null && _a !== void 0 ? _a : {});
+    mergeMissing(initParams, (_b = sessionStorageGet(LAUNCH_PARAMS_STORAGE_KEY)) !== null && _b !== void 0 ? _b : {});
+    try {
+      if (Object.keys(initParams).length > 0) {
+        (_d = (_c = getWindow()) === null || _c === void 0 ? void 0 : _c.sessionStorage) === null || _d === void 0 ? void 0 : _d.setItem(LAUNCH_PARAMS_STORAGE_KEY, JSON.stringify(initParams));
+      }
+    } catch (e) {
+    }
+    return initParams;
+  }
+  function readTelegramUser(initParams) {
+    try {
+      const initDataRaw = initParams.tgWebAppData;
+      if (!initDataRaw) {
+        return void 0;
+      }
+      const userRaw = urlParseQueryString(initDataRaw).user;
+      if (!userRaw) {
+        return void 0;
+      }
+      const user = JSON.parse(userRaw);
+      return typeof user.id === "number" ? { id: user.id, isPremium: user.is_premium === true } : void 0;
+    } catch (e) {
+      return void 0;
+    }
+  }
+  var cached;
+  function detect() {
+    var _a, _b, _c;
+    if (cached) {
+      return cached;
+    }
+    const initParams = readInitParams();
+    const window2 = getWindow();
+    let platform = "unknown";
+    if (initParams.tgWebAppPlatform) {
+      platform = initParams.tgWebAppPlatform;
+    }
+    if (platform === "unknown") {
+      platform = (_c = (_b = (_a = window2 === null || window2 === void 0 ? void 0 : window2.Telegram) === null || _a === void 0 ? void 0 : _a.WebApp) === null || _b === void 0 ? void 0 : _b.platform) !== null && _c !== void 0 ? _c : "unknown";
+    }
+    let webAppVersion = "6.0";
+    if (initParams.tgWebAppVersion) {
+      webAppVersion = initParams.tgWebAppVersion;
+    }
+    cached = {
+      platform,
+      webAppVersion,
+      telegramUser: readTelegramUser(initParams)
+    };
+    return cached;
+  }
+  function getTmaPlatform() {
+    return detect().platform;
+  }
+  function isTmaPlatform(...platforms) {
+    return platforms.includes(detect().platform);
+  }
+  function isInTMA() {
+    var _a;
+    return detect().platform !== "unknown" || !!((_a = getWindow()) === null || _a === void 0 ? void 0 : _a.TelegramWebviewProxy);
+  }
+  function isInTelegramBrowser() {
+    var _a;
+    return (isInTMA() || !!((_a = getWindow()) === null || _a === void 0 ? void 0 : _a.TelegramWebview)) && detect().platform === "unknown";
+  }
+  function getTmaWebAppVersion() {
+    return detect().webAppVersion;
+  }
+  function getTgUser() {
+    return detect().telegramUser;
+  }
   var DefaultEnvironment = class {
     getClientEnvironment() {
-      return "";
+      return isInTMA() ? "miniapp" : "web";
     }
     getBrowser() {
       return "";
@@ -7392,7 +8084,7 @@
       return "";
     }
     getTelegramUser() {
-      return void 0;
+      return getTgUser();
     }
   };
   var state = {};
@@ -7562,6 +8254,7 @@
           }
           yield this.onConnect(connector, {
             includeTonProof: false,
+            restored: true,
             traceId,
             signal: abortController.signal
           });
@@ -7815,7 +8508,12 @@
           payload,
           id: DEFAULT_EVENT_ID
         });
-        this.emit({ event: "connect", payload, traceId: options.traceId });
+        this.emit({
+          event: "connect",
+          payload,
+          traceId: options.traceId,
+          restored: options.restored
+        });
         yield this.storeConnection();
       });
     }
@@ -8091,14 +8789,12 @@
     connect(wallet, requestOrOptions, additionalOptions) {
       var _a, _b, _c, _d;
       const options = Object.assign({}, additionalOptions);
-      if (typeof requestOrOptions === "object" && requestOrOptions !== null && "tonProof" in requestOrOptions) {
-        options.request = requestOrOptions;
-      }
-      if (typeof requestOrOptions === "object" && requestOrOptions !== null && ("openingDeadlineMS" in requestOrOptions || "signal" in requestOrOptions || "request" in requestOrOptions || "traceId" in requestOrOptions)) {
-        options.request = requestOrOptions === null || requestOrOptions === void 0 ? void 0 : requestOrOptions.request;
-        options.openingDeadlineMS = requestOrOptions === null || requestOrOptions === void 0 ? void 0 : requestOrOptions.openingDeadlineMS;
-        options.signal = requestOrOptions === null || requestOrOptions === void 0 ? void 0 : requestOrOptions.signal;
-        options.embeddedRequest = requestOrOptions === null || requestOrOptions === void 0 ? void 0 : requestOrOptions.embeddedRequest;
+      if (typeof requestOrOptions === "object" && requestOrOptions !== null) {
+        if ("tonProof" in requestOrOptions) {
+          options.request = requestOrOptions;
+        } else {
+          Object.assign(options, requestOrOptions);
+        }
       }
       const embeddedRequest = new Consumable(options.embeddedRequest);
       if (options.request) {
@@ -8139,6 +8835,12 @@
       });
       const traceId = (_c = options === null || options === void 0 ? void 0 : options.traceId) !== null && _c !== void 0 ? _c : UUIDv7();
       this.tracker.trackConnectionStarted(traceId);
+      const connectionSource = describeWalletConnectionSource(wallet, (key) => InjectedProvider.isInsideWalletBrowser(key));
+      if (options === null || options === void 0 ? void 0 : options.linkDisplayOnly) {
+        this.tracker.trackConnectionLinkGenerated(connectionSource, traceId);
+      } else {
+        this.tracker.trackConnectionInitiated(connectionSource, traceId);
+      }
       const peeked = embeddedRequest.peek();
       const wireConsumable = peeked ? new Consumable(wireRequestParser.convertToWireEmbeddedRequest(peeked)) : void 0;
       const url = this.provider.connect(this.createConnectRequest(options === null || options === void 0 ? void 0 : options.request), {
@@ -8296,11 +8998,11 @@
           });
         }
         const rpcPayload = hasItems(transaction) ? this.buildItemsRpcPayload(transaction, from, network) : this.buildMessagesRpcPayload(transaction, from, network);
-        const response = yield this.provider.sendRequest(sendTransactionParser.convertToRpcRequest(rpcPayload), {
+        const response = yield this.sendRequestTrackingTransport(sendTransactionParser.convertToRpcRequest(rpcPayload), {
           onRequestSent: options.onRequestSent,
           signal: abortController.signal,
           traceId
-        });
+        }, (message) => this.tracker.trackTransactionSigningFailed(this.wallet, transaction, message, SEND_TRANSACTION_ERROR_CODES.UNKNOWN_ERROR, sessionInfo, traceId));
         if (sendTransactionParser.isError(response)) {
           this.tracker.trackTransactionSigningFailed(this.wallet, transaction, response.error.message, response.error.code, sessionInfo, traceId);
           return sendTransactionParser.parseAndThrowError(response);
@@ -8308,6 +9010,33 @@
         const result = sendTransactionParser.convertFromRpcResponse(response);
         this.tracker.trackTransactionSigned(this.wallet, transaction, result, sessionInfo, traceId);
         return Object.assign(Object.assign({}, result), { traceId: response.traceId });
+      });
+    }
+    /**
+     * Sends a request to the wallet and reports a failure that produced no
+     * wallet response through `trackFailure` before rethrowing it. Wallet error
+     * responses are tracked by the caller, and a failure of the dApp's own
+     * `onRequestSent` is not a signing failure, so both pass through here.
+     */
+    sendRequestTrackingTransport(request, options, trackFailure) {
+      return __awaiter(this, void 0, void 0, function* () {
+        let dappCallbackFailed = false;
+        const onRequestSent = options.onRequestSent && (() => {
+          try {
+            options.onRequestSent();
+          } catch (e) {
+            dappCallbackFailed = true;
+            throw e;
+          }
+        });
+        try {
+          return yield this.provider.sendRequest(request, Object.assign(Object.assign({}, options), { onRequestSent }));
+        } catch (e) {
+          if (e instanceof WalletTransportError && !dappCallbackFailed) {
+            trackFailure(e.message);
+          }
+          throw e;
+        }
       });
     }
     extractRequiredFeatures(transaction) {
@@ -8354,10 +9083,10 @@
             actualChainId: network
           });
         }
-        const response = yield this.provider.sendRequest(signDataParser.convertToRpcRequest(Object.assign(Object.assign(Object.assign({}, data), data.type === "cell" ? { cell: normalizeBase64(data.cell) } : {}), {
+        const response = yield this.sendRequestTrackingTransport(signDataParser.convertToRpcRequest(Object.assign(Object.assign(Object.assign({}, data), data.type === "cell" ? { cell: normalizeBase64(data.cell) } : {}), {
           from,
           network
-        })), { onRequestSent: options === null || options === void 0 ? void 0 : options.onRequestSent, signal: abortController.signal, traceId });
+        })), { onRequestSent: options === null || options === void 0 ? void 0 : options.onRequestSent, signal: abortController.signal, traceId }, (message) => this.tracker.trackDataSigningFailed(this.wallet, data, message, SIGN_DATA_ERROR_CODES.UNKNOWN_ERROR, sessionInfo, traceId));
         if (signDataParser.isError(response)) {
           this.tracker.trackDataSigningFailed(this.wallet, data, response.error.message, response.error.code, sessionInfo, traceId);
           return signDataParser.parseAndThrowError(response);
@@ -8568,6 +9297,7 @@
       }
       const analytics = new AnalyticsManager({
         environment: this.environment,
+        analyticsUrl: analyticsSettings === null || analyticsSettings === void 0 ? void 0 : analyticsSettings.url,
         mode
       });
       this.analytics = analytics;
@@ -8602,7 +9332,8 @@
         case "connect":
           this.onWalletConnected(e.payload, {
             traceId: e.traceId,
-            response: e.response
+            response: e.response,
+            restored: e.restored
           });
           break;
         case "connect_error":
@@ -8625,7 +9356,7 @@
       }
       const hasRequiredFeatures = checkRequiredWalletFeatures(connectEvent.device.features, this.walletsRequiredFeatures);
       if (!hasRequiredFeatures) {
-        (_a = this.provider) === null || _a === void 0 ? void 0 : _a.disconnect();
+        (_a = this.provider) === null || _a === void 0 ? void 0 : _a.disconnect().catch((e) => logDebug(e));
         this.onWalletConnectError(new WalletMissingRequiredFeaturesError("Wallet does not support required features", { cause: { connectEvent } }));
         return;
       }
@@ -8642,7 +9373,7 @@
       if (this.desiredChainId && wallet.account.chain !== this.desiredChainId) {
         const expectedChainId = this.desiredChainId;
         const actualChainId = wallet.account.chain;
-        (_b = this.provider) === null || _b === void 0 ? void 0 : _b.disconnect();
+        (_b = this.provider) === null || _b === void 0 ? void 0 : _b.disconnect().catch((e) => logDebug(e));
         this.onWalletConnectError(new WalletWrongNetworkError("Wallet connected to a wrong network", {
           cause: { expectedChainId, actualChainId }
         }));
@@ -8705,7 +9436,7 @@
       }
       this.wallet = wallet;
       const sessionInfo = this.getSessionInfo();
-      this.tracker.trackConnectionCompleted(wallet, sessionInfo, options === null || options === void 0 ? void 0 : options.traceId);
+      this.tracker.trackConnectionCompleted(wallet, sessionInfo, options === null || options === void 0 ? void 0 : options.traceId, options === null || options === void 0 ? void 0 : options.restored);
     }
     onWalletConnectError(error) {
       this.statusChangeErrorSubscriptions.forEach((errorsHandler) => errorsHandler(error));

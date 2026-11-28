@@ -18,7 +18,7 @@ and helpers on `WalletsListEntry`, and picker options whose defaults keep the
 standard home screen — so every existing call compiles as before. The picker is
 what changes for an app that already ships it: the "Connect Telegram" button
 now connects a different wallet, described below. The vendored JavaScript SDK
-behind `TonConnectJSCoreEngine` is unchanged, still `@tonconnect/sdk` 4.0.0.
+behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 
 ### Added
 
@@ -91,6 +91,15 @@ behind `TonConnectJSCoreEngine` is unchanged, still `@tonconnect/sdk` 4.0.0.
   `t.me/wallet` to `t.me/walt`; Tonkeeper is renamed "Keeper"; Bron now
   declares iOS and Android, Gram Wallet adds chrome, and DeWallet moved its
   bridge.
+- `TonConnectJSCoreEngine` runs `@tonconnect/sdk` 5.1.0 instead of 4.0.0, with
+  upstream's bridge fixes from 5.0.1 and 5.0.2. Errors land in the same
+  `TonConnectError` and `WalletResponse` cases as before, but their message now
+  starts with the SDK's error class, `UserRejectsError: [TON_CONNECT_SDK_ERROR]
+  UserRejectsError: …` where 4.0.0 printed `Error: [TON_CONNECT_SDK_ERROR]
+  _UserRejectsError: …`, and a wallet's code 400 reads `MethodNotSupportedError`
+  instead of `UnknownError`. The SDK asks for the wallets list as soon as
+  `connect` starts instead of on the first request after it; `connect` does not
+  wait for the answer, and a request or restore still waits for it, as before.
 
 ### Removed
 
