@@ -115,13 +115,16 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     /// Tickets awaiting wallet RPC responses, keyed by AppRequest.id.
     private var pendingRPC: [String: CheckedContinuation<WalletResponse, Error>] = [:]
     private var pendingRPCTasks: [String: NativeFetchTask] = [:]
-    /// Tombstones: ids of requests cancelled (or timed out) after they may have
-    /// reached the bridge. Cancellation is local — the bridge has no "recall" —
-    /// so the wallet can still answer them. A reply WITH an id for a tombstone is
-    /// simply dropped; a reply WITHOUT an id is the problem: it used to be
-    /// adopted by whatever single request was in flight, i.e. a late answer to
-    /// the cancelled A resolved the unrelated B. While a tombstone exists, id-less
-    /// frames are not adopted at all. Cleared at every session boundary.
+    /// Tombstones: ids of requests that ended locally (cancelled, or their POST
+    /// failed or was refused) while the wallet may still answer them. Cancellation
+    /// is local — the bridge has no "recall" — and a failed POST does not prove
+    /// the message never reached the bridge. A reply WITHOUT an id is the problem:
+    /// it used to be adopted by whatever single request was in flight, i.e. a late
+    /// answer to the cancelled A resolved the unrelated B. While a tombstone
+    /// exists, id-less frames are not adopted at all. A tombstone is cleared only
+    /// by a wallet answer carrying its id (resolvePendingRPC) or by a session
+    /// boundary (failAllPendingRPC) — never by another local outcome for the same
+    /// id (retirePendingRPC).
     private var retiredRPCIDs: Set<String> = []
     /// connectUniversal race: participants and the winner.
     private var universalGateways: [ReconnectGateway] = []
@@ -753,10 +756,10 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
                 let task = fetch.post(url: url, body: body) { [weak self] result in
                     switch result {
                     case .failure(let error):
-                        self?.resolvePendingRPC(id: id, .failure(NativeErrorMapper.map(error)))
+                        self?.retirePendingRPC(id: id, NativeErrorMapper.map(error))
                     case .success(let response) where !response.ok:
-                        self?.resolvePendingRPC(id: id, .failure(TonConnectError.network(
-                            message: "bridge POST /message failed: \(response.status)")))
+                        self?.retirePendingRPC(id: id, TonConnectError.network(
+                            message: "bridge POST /message failed: \(response.status)"))
                     case .success:
                         // Delivered to the bridge; the wallet's reply arrives as an
                         // SSE frame. This is the signal the UI waits for before
@@ -779,7 +782,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     /// (contract).
     private func handleWalletResponse(json: String) {
         if let response = try? JSONDecoder().decode(WalletResponse.self, from: Data(json.utf8)) {
-            resolvePendingRPC(id: Self.responseID(of: response), .success(response))
+            resolvePendingRPC(id: Self.responseID(of: response), response)
             return
         }
         // Wire tolerance: a wallet that answers without `id`. Such a frame cannot be
@@ -795,7 +798,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         }
         guard let soleID,
               let response = Self.decode(json: json, adoptingID: soleID) else { return }
-        resolvePendingRPC(id: soleID, .success(response))
+        resolvePendingRPC(id: soleID, response)
     }
 
     private static func responseID(of response: WalletResponse) -> String {
@@ -820,21 +823,19 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         return try? JSONDecoder().decode(WalletResponse.self, from: repaired)
     }
 
-    /// Exactly one resume per ticket (same discipline as resolvePendingConnect).
-    private func resolvePendingRPC(id: String, _ result: Result<WalletResponse, Error>) {
+    /// A wallet answer for `id` — the only outcome that resolves a ticket with a
+    /// response. Exactly one resume per ticket (same discipline as
+    /// resolvePendingConnect): whoever removes the continuation resumes it.
+    /// An answer for a retired id finds no ticket and settles the tombstone: the
+    /// wallet has spoken for that request, so id-less adoption may resume. (An
+    /// adopted id-less frame never reaches a retired id — adoption requires none.)
+    private func resolvePendingRPC(id: String, _ response: WalletResponse) {
         let pending: CheckedContinuation<WalletResponse, Error>? = lock.withLock {
             pendingRPCTasks.removeValue(forKey: id)
-            let pending = pendingRPC.removeValue(forKey: id)
-            // An answer WITH an id for a retired request settles it: the wallet
-            // has spoken, and id-less adoption may resume.
-            if pending == nil { retiredRPCIDs.remove(id) }
-            return pending
+            retiredRPCIDs.remove(id)
+            return pendingRPC.removeValue(forKey: id)
         }
-        guard let pending else { return }
-        switch result {
-        case .success(let response): pending.resume(returning: response)
-        case .failure(let error): pending.resume(throwing: error)
-        }
+        pending?.resume(returning: response)
     }
 
     /// Ends every in-flight RPC with a typed error. A session boundary (disconnect,
@@ -860,14 +861,26 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     }
 
     private func cancelPendingRPC(id: String) {
-        let task: NativeFetchTask? = lock.withLock {
-            // Cancellation is local; the request may already sit in the bridge,
-            // and the wallet may still answer it. Remember the id (see retiredRPCIDs).
-            if pendingRPC[id] != nil { retiredRPCIDs.insert(id) }
-            return pendingRPCTasks.removeValue(forKey: id)
+        retirePendingRPC(id: id, CancellationError())
+    }
+
+    /// Ends a ticket locally — cancellation, or a POST that failed or was refused —
+    /// with `error`. Local outcomes say nothing about what the bridge stored: a
+    /// cancel cannot recall a delivered message, and a transport error or an error
+    /// status does not prove the message never reached the bridge. So a ticket
+    /// that ends here leaves a tombstone (see retiredRPCIDs). The ticket's removal
+    /// and the tombstone happen under one lock, and a call that finds no ticket
+    /// (a duplicate cancel, the cancelled POST's own completion) does nothing to
+    /// the tombstones: only a wallet answer with that id or a session boundary
+    /// clears one.
+    private func retirePendingRPC(id: String, _ error: Error) {
+        let (pending, task): (CheckedContinuation<WalletResponse, Error>?, NativeFetchTask?) = lock.withLock {
+            let pending = pendingRPC.removeValue(forKey: id)
+            if pending != nil { retiredRPCIDs.insert(id) }
+            return (pending, pendingRPCTasks.removeValue(forKey: id))
         }
         task?.cancel()
-        resolvePendingRPC(id: id, .failure(CancellationError()))
+        pending?.resume(throwing: error)
     }
 
     /// POST awaiting delivery to the bridge (not a wallet reply) — for disconnect.
@@ -1077,4 +1090,9 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     /// UIKit notifications are unavailable in unit tests on macOS.
     func pauseForTesting() { pause() }
     func wakeForTesting() { unpause() }
+    /// The tombstones, and a second local cancel of the same id (what the
+    /// `Task.isCancelled` check in performRPC does after onCancel already ran) —
+    /// that ordering cannot be forced from outside the engine.
+    var retiredRPCIDsForTesting: Set<String> { lock.withLock { retiredRPCIDs } }
+    func cancelRPCForTesting(id: String) { cancelPendingRPC(id: id) }
 }
