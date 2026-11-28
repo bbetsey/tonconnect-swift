@@ -89,6 +89,65 @@ struct WalletPickerHomeLayoutTests {
         #expect(names(layout.collageWallets) == ["w4", "w5", "w6", "w7"])
     }
 
+    // MARK: - compact mode
+
+    @Test func testCompactRowIsNotFoldableWithoutButtonAboveRow() throws {
+        let wallets = try RankFixtures.wallets([("tonkeeper", nil), ("w1", nil)])
+        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: true, isCompact: true)
+        #expect(!layout.isRowFoldable)
+        #expect(layout.showsRowLabel)
+        #expect(layout.toggleWallets.isEmpty)
+    }
+
+    @Test func testCompactRowIsFoldableUnderTelegramButton() throws {
+        let wallets = try RankFixtures.wallets([("telegram", nil), ("tonkeeper", nil)])
+        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: false, isCompact: true)
+        #expect(layout.isRowFoldable)
+        #expect(!layout.showsRowLabel)
+    }
+
+    @Test func testCompactRowIsFoldableUnderGramWalletButtonAlone() throws {
+        let wallets = try RankFixtures.wallets([("gramwallet", nil), ("tonkeeper", nil)])
+        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: true, isCompact: true)
+        #expect(layout.isRowFoldable)
+    }
+
+    @Test func testCompactRowIsNotFoldableWhenRowIsEmpty() throws {
+        let wallets = try RankFixtures.wallets([("telegram", nil), ("gramwallet", nil)])
+        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: true, isCompact: true)
+        #expect(layout.rowWallets.isEmpty)
+        #expect(!layout.isRowFoldable)
+        #expect(layout.toggleWallets.isEmpty)
+    }
+
+    @Test func testRowIsNotFoldableWhenCompactIsOff() throws {
+        let wallets = try RankFixtures.wallets([("telegram", nil), ("tonkeeper", nil)])
+        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: false, isCompact: false)
+        #expect(!layout.isRowFoldable)
+        #expect(layout.showsRowLabel)
+        #expect(layout.toggleWallets.isEmpty)
+    }
+
+    @Test func testToggleShowsFirstThreeRowWallets() throws {
+        let wallets = try RankFixtures.wallets([("telegram", nil)] + plain(5))
+        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: false, isCompact: true)
+        #expect(names(layout.toggleWallets) == ["w1", "w2", "w3"])
+    }
+
+    @Test func testToggleShowsEveryRowWalletWhenRowHasFewerThanThree() throws {
+        let wallets = try RankFixtures.wallets([("telegram", nil)] + plain(2))
+        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: false, isCompact: true)
+        #expect(names(layout.toggleWallets) == ["w1", "w2"])
+    }
+
+    @Test func testToggleThumbnailsFollowRankOrderAndSkipPromotedWallets() throws {
+        let wallets = try RankFixtures.wallets(
+            [("telegram", 1), ("gramwallet", 1), ("w1", nil), ("w2", 2), ("w3", nil), ("w4", 1)]
+        )
+        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: true, isCompact: true)
+        #expect(names(layout.toggleWallets) == ["w4", "w2", "w1"])
+    }
+
     // MARK: - rank order
 
     @Test func testRowAndCollageFollowRankOrder() throws {

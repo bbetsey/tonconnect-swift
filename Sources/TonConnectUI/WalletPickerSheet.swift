@@ -35,15 +35,22 @@ public struct WalletPickerSheet: View {
     /// The loader's list `shuffledWallets` was drawn from.
     @State private var shuffledFrom: [WalletsListEntry] = []
 
-    /// Promote Gram Wallet to its own full-width button under the Telegram CTA
-    /// (upstream `withSecondaryButton`, off by default); its look follows the
-    /// registry's `ui` hints. Off, Gram Wallet is an ordinary tile in the row.
-    var showsGramWalletButton = false
+    /// Whether a foldable wallets row is unfolded. Folded again on every appearance.
+    @State private var isRowUnfolded = false
+
+    /// The home screen's options: Gram Wallet's own button, the foldable row.
+    private let preferences: WalletPickerPreferences
 
     /// Present this yourself only if you are not using ``TonConnectButton``,
     /// which opens the picker on its own.
-    public init(tonConnect: TonConnect) {
+    ///
+    /// - Parameters:
+    ///   - tonConnect: The facade the picker connects through.
+    ///   - preferences: Options for the home screen; the defaults give the
+    ///     standard one.
+    public init(tonConnect: TonConnect, preferences: WalletPickerPreferences = WalletPickerPreferences()) {
         self.tonConnect = tonConnect
+        self.preferences = preferences
     }
 
     public var body: some View {
@@ -87,6 +94,7 @@ public struct WalletPickerSheet: View {
         .onAppear {
             loader.load() // lazily, on open; publishes the local list synchronously
             reshuffleWallets() // a fresh draw per appearance, even for an unchanged list
+            isRowUnfolded = false // a foldable row starts folded on every appearance
         }
         .onChange(of: loader.wallets) { wallets in
             // A different list swapped in (the network one): draw again. The list
@@ -123,7 +131,9 @@ public struct WalletPickerSheet: View {
     }
 
     private var layout: WalletPickerHomeLayout {
-        WalletPickerHomeLayout(wallets: shuffledWallets, showsSecondaryButton: showsGramWalletButton)
+        WalletPickerHomeLayout(wallets: shuffledWallets,
+                               showsSecondaryButton: preferences.withSecondaryButton,
+                               isCompact: preferences.isCompact)
     }
 
     private func show(_ newScreen: Screen) {
@@ -205,7 +215,8 @@ public struct WalletPickerSheet: View {
         }
     }
 
-    // MARK: - home: CTA + optional promoted wallet + "Or choose another app:" row + folder
+    // MARK: - home: CTA + optional promoted wallet + "Or choose another app:" (or the compact
+    // "Other wallets" toggle) + row + folder
 
     private var homeView: some View {
         let layout = self.layout
@@ -245,13 +256,59 @@ public struct WalletPickerSheet: View {
                 .tcPromotedWalletButtonStyle(transparent: gram.ui?.isButtonTransparent == true,
                                              shape: .roundedRectangle(radius: 16))
             }
-            Text(layout.rowLabel)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            walletsRow(layout)
+            if layout.isRowFoldable {
+                otherWalletsToggle(layout.toggleWallets)
+            }
+            if layout.showsRowLabel {
+                Text(layout.rowLabel)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            if !layout.isRowFoldable || isRowUnfolded {
+                walletsRow(layout)
+            }
         }
         .padding(.horizontal, 24)
         .padding(.top, 24)
+    }
+
+    /// Compact mode's "Other wallets" toggle (upstream `OtherWalletsToggleStyled`):
+    /// folded, a stack of the row's first icons, the label and a chevron down;
+    /// unfolded, the icons step aside and the chevron points up. The sheet's
+    /// height follows the row through the measured home height.
+    private func otherWalletsToggle(_ thumbnails: [WalletsListEntry]) -> some View {
+        Button { isRowUnfolded.toggle() } label: {
+            HStack(spacing: 6) {
+                if !isRowUnfolded && !thumbnails.isEmpty {
+                    toggleThumbnailStack(thumbnails)
+                }
+                Text("Other wallets")
+                    .font(.subheadline.weight(.medium))
+                Image(systemName: isRowUnfolded ? "chevron.up" : "chevron.down")
+                    .font(.caption2.weight(.semibold))
+            }
+            .foregroundStyle(.primary)
+            .frame(minHeight: 32)
+            .padding(.horizontal, 4)
+        }
+        .tcSecondaryButtonStyle()
+        .accessibilityValue(isRowUnfolded ? "Expanded" : "Collapsed")
+    }
+
+    /// The first icon in front, the next ones tucked behind it in row order,
+    /// each 2pt smaller (20, 18, 16) and ringed so it stands clear of the one
+    /// it covers (upstream `ToggleWalletsStyled`, `ToggleWalletImageStyled`).
+    private func toggleThumbnailStack(_ thumbnails: [WalletsListEntry]) -> some View {
+        HStack(spacing: -10) {
+            ForEach(Array(thumbnails.enumerated()), id: \.element.id) { index, wallet in
+                let size = CGFloat(20 - 2 * index)
+                walletIcon(wallet, size: size)
+                    .padding(2)
+                    .background(.background, in: RoundedRectangle(cornerRadius: (size * 0.3).rounded() + 2))
+                    .zIndex(Double(thumbnails.count - index))
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     /// The first wallets and the folder when there are more than fit, otherwise

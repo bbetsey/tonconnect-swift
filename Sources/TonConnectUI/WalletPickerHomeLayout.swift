@@ -19,6 +19,8 @@ struct WalletPickerHomeLayout: Equatable {
     static let walletsBeforeViewAll = 3
     /// Thumbnails in the "View all wallets" collage.
     static let collageSize = 4
+    /// Icons on the "Other wallets" toggle of a foldable row.
+    static let toggleThumbnailCount = 3
 
     /// The wallet behind the "Connect Telegram" button, if the list has one.
     let primaryWallet: WalletsListEntry?
@@ -33,13 +35,18 @@ struct WalletPickerHomeLayout: Equatable {
     let collageWallets: [WalletsListEntry]
     /// The All Wallets grid: every loaded wallet, promoted ones included.
     let gridWallets: [WalletsListEntry]
+    /// Whether the row folds away under an "Other wallets" toggle (upstream
+    /// `isRowFoldable`): compact mode is on, a button sits above the row, and
+    /// the row has a tile to unfold.
+    let isRowFoldable: Bool
 
     /// - Parameters:
     ///   - wallets: The loaded wallets, rank ties already shuffled
     ///     (``WalletsListEntry/shufflingRankTies(_:)``).
     ///   - showsSecondaryButton: Promote Gram Wallet to its own button instead
     ///     of a tile in the row.
-    init(wallets: [WalletsListEntry], showsSecondaryButton: Bool) {
+    ///   - isCompact: Fold the row under the buttons above it, when it can be.
+    init(wallets: [WalletsListEntry], showsSecondaryButton: Bool, isCompact: Bool = false) {
         let promotedAppNames = showsSecondaryButton
             ? [Self.telegramAppName, Self.gramWalletAppName]
             : [Self.telegramAppName]
@@ -58,10 +65,23 @@ struct WalletPickerHomeLayout: Equatable {
             collageWallets = []
         }
         gridWallets = WalletsListEntry.orderedByRank(wallets)
+        isRowFoldable = isCompact
+            && (primaryWallet != nil || secondaryWallet != nil)
+            && !rowWallets.isEmpty
     }
 
     /// Whether a promoted button sits above the row.
     var hasButtonAboveRow: Bool { primaryWallet != nil || secondaryWallet != nil }
+
+    /// The icons on the "Other wallets" toggle: the row's first wallets
+    /// (upstream `visibleWallets`). Empty when the row is not foldable.
+    var toggleWallets: [WalletsListEntry] {
+        isRowFoldable ? Array(rowWallets.prefix(Self.toggleThumbnailCount)) : []
+    }
+
+    /// Whether ``rowLabel`` is shown above the row: a foldable row has the
+    /// "Other wallets" toggle in its place.
+    var showsRowLabel: Bool { !isRowFoldable }
 
     /// The label above the row (upstream en.json `walletModal.mobileUniversalModal.*`).
     var rowLabel: String { hasButtonAboveRow ? "Or choose another app:" : "Choose an app:" }

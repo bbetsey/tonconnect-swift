@@ -19,6 +19,7 @@ forgotten dependency should be a compile error, not a crash in front of a user.
 
 - ``TonConnectButton``
 - ``WalletPickerSheet``
+- ``WalletPickerPreferences``
 
 ### The wallet registry
 
