@@ -108,6 +108,19 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   universal QR. The wallet and per-wallet QR screens keep their footer with the
   wallet's name and "Get" link.
 
+### Fixed
+
+- `TonConnectNativeEngine` could still hand a wallet reply without an `id` to
+  the one request in flight after a cancelled request, the case 1.0.1 closed:
+  the next `sendTransaction` or `signData` returned the answer meant for the
+  cancelled one. The engine forgot the cancelled id when the cancelled
+  request's POST to the bridge completed after the cancel, or when the cancel
+  ran twice. Now a cancelled id is forgotten only when the wallet answers it
+  or the session ends. A request whose POST fails or is refused by the bridge
+  is remembered the same way, since a failed delivery does not prove that the
+  bridge never received the message. Until then, a reply without an `id`
+  resolves nothing.
+
 ## 1.0.1 — 2026-09-15
 
 A patch: no public API changed. Two additions are new types a consumer may

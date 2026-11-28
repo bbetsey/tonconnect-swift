@@ -348,13 +348,19 @@ private final class Box<T>: @unchecked Sendable {
         let engine = makeEngine(storage: storage)
         let (clientId, _) = try await connectGenuine(engine, storage: storage, wallet: genuine)
 
-        // A: posted, then cancelled after the bridge accepted it.
+        // A: the bridge holds the POST open until A is cancelled, so the cancel
+        // always comes first and the POST then completes (as cancelled) after the
+        // ticket is gone — the ordering that once erased the tombstone.
         let postedA = Box<Bool>(false)
-        BoundaryFakeBridge.messageHandler = { _, _ in postedA.value = true }
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        BoundaryFakeBridge.messageHandler = { _, _ in postedA.value = true; gate.wait() }
         let a = Task { try await engine.sendTransaction(Self.payload) }
         #expect(await waitUntil { postedA.value })
         a.cancel()
         await #expect(throws: CancellationError.self) { _ = try await a.value }
+        gate.signal()
+        #expect(await stays { engine.retiredRPCIDsForTesting != ["1"] }, "A's late POST completion keeps A's tombstone")
 
         // B in flight; the wallet's late, id-less answer to A must not land on B.
         BoundaryFakeBridge.messageHandler = { _, _ in
@@ -373,6 +379,87 @@ private final class Box<T>: @unchecked Sendable {
         }
         _ = try await within(2_000_000_000) { try await bTask.value }
         // (ids: A=1, first B=2 — cancelled by `within` —, this B=3)
+    }
+
+    /// Starts request 1 and waits until its POST has completed (`.requestSent`),
+    /// so no late POST completion can follow.
+    private func sendDeliveredRequest(_ engine: NativeEngine,
+                                      collector: EventCollector) async throws -> Task<WalletResponse, Error> {
+        BoundaryFakeBridge.messageHandler = nil
+        let a = Task { try await engine.sendTransaction(Self.payload) }
+        #expect(await waitUntil { collector.all.contains(.requestSent) })
+        return a
+    }
+
+    @Test func testLatePOSTCompletionAfterACancelDoesNotClearTheTombstone() async throws {
+        let storage = InMemoryStorage()
+        let engine = makeEngine(storage: storage)
+        _ = try await connectGenuine(engine, storage: storage, wallet: WalletSimulator())
+
+        let posted = Box<Bool>(false)
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        BoundaryFakeBridge.messageHandler = { _, _ in posted.value = true; gate.wait() }
+        let a = Task { try await engine.sendTransaction(Self.payload) }
+        #expect(await waitUntil { posted.value })
+        a.cancel() // before the POST completes: its completion arrives as a cancelled fetch
+        await #expect(throws: CancellationError.self) { _ = try await a.value }
+        gate.signal()
+
+        #expect(await stays { engine.retiredRPCIDsForTesting != ["1"] })
+    }
+
+    @Test func testDuplicateCancelOfARetiredRequestDoesNotClearTheTombstone() async throws {
+        let storage = InMemoryStorage()
+        let engine = makeEngine(storage: storage)
+        let collector = EventCollector()
+        let task = Task { for await e in engine.events { collector.append(e) } }
+        defer { task.cancel() }
+        _ = try await connectGenuine(engine, storage: storage, wallet: WalletSimulator())
+
+        let a = try await sendDeliveredRequest(engine, collector: collector)
+        a.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await a.value }
+        #expect(engine.retiredRPCIDsForTesting == ["1"])
+
+        engine.cancelRPCForTesting(id: "1") // the second cancel performRPC can issue
+        #expect(engine.retiredRPCIDsForTesting == ["1"])
+    }
+
+    @Test func testFailedPOSTLeavesATombstone() async throws {
+        let storage = InMemoryStorage()
+        let engine = makeEngine(storage: storage, postStatus: 503)
+        _ = try await connectGenuine(engine, storage: storage, wallet: WalletSimulator())
+
+        // A refused or failed POST does not prove the bridge never stored it.
+        await #expect(throws: TonConnectError.self) { _ = try await engine.sendTransaction(Self.payload) }
+        #expect(engine.retiredRPCIDsForTesting == ["1"])
+    }
+
+    @Test func testAnswerWithTheRetiredIDClearsTheTombstoneAndIDLessAdoptionResumes() async throws {
+        let storage = InMemoryStorage()
+        let genuine = WalletSimulator()
+        let engine = makeEngine(storage: storage)
+        let collector = EventCollector()
+        let task = Task { for await e in engine.events { collector.append(e) } }
+        defer { task.cancel() }
+        let (clientId, _) = try await connectGenuine(engine, storage: storage, wallet: genuine)
+
+        let a = try await sendDeliveredRequest(engine, collector: collector)
+        a.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await a.value }
+        #expect(engine.retiredRPCIDsForTesting == ["1"])
+
+        // The wallet's late answer to A, WITH A's id: dropped, and A is settled.
+        BoundaryFakeBridge.pushFrame(id: "2", data: genuine.frame("{\"id\":\"1\",\"result\":\"boc-of-A\"}", to: clientId))
+        #expect(await waitUntil { engine.retiredRPCIDsForTesting.isEmpty })
+
+        // B alone in flight: its id-less answer is adopted again.
+        BoundaryFakeBridge.messageHandler = { _, _ in
+            BoundaryFakeBridge.pushFrame(id: "3", data: genuine.frame("{\"result\":\"sig-of-B\"}", to: clientId))
+        }
+        let b = try await within(2_000_000_000) { try await engine.signData(.text(text: "x", network: nil, from: nil)) }
+        #expect(b == .success(result: "sig-of-B", id: "2"))
     }
 
     // MARK: - universal race batch (LOW-13)
