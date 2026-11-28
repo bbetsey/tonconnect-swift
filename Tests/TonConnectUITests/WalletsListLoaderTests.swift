@@ -21,10 +21,9 @@ struct WalletsListLoaderTests {
         #expect(allApplicable)
     }
 
-    /// The bundled snapshot is the real registry of 2026-10-12. The decoder must
-    /// take it whole — the registry's newer `ui` object included — and the iOS
-    /// filter must leave a sizeable list, not the handful a half-failed decode
-    /// would. The bound is loose on purpose: the snapshot is refreshed by hand
+    /// The bundled snapshot is the real registry of 2026-11-28 (config.ton.org).
+    /// The decoder must take it whole and the iOS filter must leave a sizeable
+    /// list, not the handful a half-failed decode would. The bound is loose on purpose: the snapshot is refreshed by hand
     /// and the count drifts with the registry.
     @Test func testBundledSnapshotDecodesIntoAtLeastThirtyIOSWallets() throws {
         let loader = WalletsListLoader(cacheDirectory: try makeTempDirectory())
