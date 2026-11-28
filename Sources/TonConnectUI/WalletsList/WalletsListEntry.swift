@@ -15,13 +15,17 @@ public struct WalletsListEntry: Codable, Equatable, Sendable, Identifiable {
     public let bridge: [BridgeEntry]
     public let platforms: [String]
     public let features: [Feature]? // Core's Feature reused (the shape matches)
+    /// Presentation hints the registry attaches to a wallet (the `ui` object,
+    /// added 2026-10). They say how a wallet is drawn, never how it is reached;
+    /// absent for most wallets, so every field inside is optional too.
+    public let ui: UIHints?
 
     private enum CodingKeys: String, CodingKey {
         case appName = "app_name"
         case name, image
         case aboutURL = "about_url"
         case universalURL = "universal_url"
-        case deepLink, bridge, platforms, features
+        case deepLink, bridge, platforms, features, ui
     }
 
     /// One bridge a wallet offers. A wallet may list several: an `sse` entry
@@ -30,6 +34,13 @@ public struct WalletsListEntry: Codable, Equatable, Sendable, Identifiable {
         public let type: String // "sse" | "js"
         public let url: String? // "sse" only
         public let key: String? // "js" only
+    }
+
+    /// The registry's `ui` object (SDK parity: `WalletInfoUI`). Lets the
+    /// registry restyle a promoted wallet without a package release.
+    public struct UIHints: Codable, Equatable, Sendable {
+        /// Draw this wallet's promoted button without a background fill.
+        public let isButtonTransparent: Bool?
     }
 }
 
@@ -48,7 +59,7 @@ extension WalletsListEntry {
 
     /// The SSE bridges of the given wallets, each once, in first-seen order —
     /// the list a "second device" QR connect subscribes to. Several wallets share
-    /// a bridge (the registry has 36 wallets on 25 bridges), and the engine keeps
+    /// a bridge (the 2026-10-12 registry has 38 wallets on 25 bridges), and the engine keeps
     /// one subscription per bridge, so duplicates would only double the traffic.
     /// A wallet without an SSE bridge contributes nothing.
     public static func sseBridgeURLs(of wallets: [WalletsListEntry]) -> [String] {

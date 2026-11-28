@@ -1,10 +1,76 @@
 [
   {
+    "app_name": "telegram",
+    "name": "Telegram",
+    "image": "https://raw.githubusercontent.com/ton-connect/wallets-list/main/assets/telegram.png",
+    "about_url": "https://telegram.org",
+    "universal_url": "https://t.me/sendgrams",
+    "deepLink": "tg://sendgrams",
+    "bridge": [
+      {
+        "type": "js",
+        "key": "telegram"
+      },
+      {
+        "type": "sse",
+        "url": "https://tonbridge.telegram.org"
+      }
+    ],
+    "platforms": ["ios", "android", "chrome", "firefox", "macos", "windows", "linux"],
+    "features": [
+      {
+        "name": "SendTransaction",
+        "maxMessages": 255,
+        "extraCurrencySupported": false
+      },
+      {
+        "name": "SignData",
+        "types": ["text", "binary", "cell"]
+      }
+    ]
+  },
+  {
+    "app_name": "gramwallet",
+    "name": "Gram Wallet",
+    "image": "https://static.gramwallet.io/gramwallet/icon-288.png",
+    "about_url": "https://gramwallet.io/?utm_source=tc",
+    "universal_url": "https://connect.gramwallet.io",
+    "deepLink": "gramwallet-tc://",
+    "bridge": [
+      {
+        "type": "js",
+        "key": "gramwallet"
+      },
+      {
+        "type": "sse",
+        "url": "https://tonconnectbridge.mytonwallet.org/bridge/"
+      }
+    ],
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "ui": {
+      "isButtonTransparent": true
+    },
+    "features": [
+      {
+        "name": "SendTransaction",
+        "maxMessages": 255,
+        "extraCurrencySupported": false
+      },
+      {
+        "name": "SignData",
+        "types": ["text", "binary", "cell"]
+      }
+    ]
+  },
+  {
     "app_name": "telegram-wallet",
-    "name": "Wallet",
+    "name": "Walt (ex. Wallet)",
     "image": "https://wallet.tg/images/logo-288.png",
-    "about_url": "https://wallet.tg/",
-    "universal_url": "https://t.me/wallet?attach=wallet",
+    "about_url": "https://walt.io/",
+    "universal_url": "https://t.me/walt?attach=wallet",
     "bridge": [
       {
         "type": "sse",
@@ -26,7 +92,7 @@
   },
   {
     "app_name": "tonkeeper",
-    "name": "Tonkeeper",
+    "name": "Keeper",
     "image": "https://tonkeeper.com/assets/tonconnect-icon.png",
     "tondns": "tonkeeper.ton",
     "about_url": "https://tonkeeper.com",
@@ -56,43 +122,10 @@
     ]
   },
   {
-    "app_name": "gramwallet",
-    "name": "Gram Wallet",
-    "image": "https://static.gramwallet.io/gramwallet/icon-288.png",
-    "about_url": "https://gramwallet.io",
-    "universal_url": "https://connect.gramwallet.io",
-    "deepLink": "gramwallet-tc://",
-    "bridge": [
-      {
-        "type": "js",
-        "key": "gramwallet"
-      },
-      {
-        "type": "sse",
-        "url": "https://tonconnectbridge.mytonwallet.org/bridge/"
-      }
-    ],
-    "platforms": [
-      "ios",
-      "android"
-    ],
-    "features": [
-      {
-        "name": "SendTransaction",
-        "maxMessages": 255,
-        "extraCurrencySupported": false
-      },
-      {
-        "name": "SignData",
-        "types": ["text", "binary", "cell"]
-      }
-    ]
-  },
-  {
     "app_name": "mytonwallet",
     "name": "My Wallet",
     "image": "https://static.mywallet.io/mywallet/icon-288.png",
-    "about_url": "https://mywallet.io",
+    "about_url": "https://mywallet.io/?utm_source=tc",
     "universal_url": "https://connect.mytonwallet.org",
     "deepLink": "mytonwallet-tc://",
     "bridge": [
@@ -300,27 +333,6 @@
       }
     ],
     "platforms": ["ios", "android", "chrome"],
-    "features": [
-      {
-        "name": "SendTransaction",
-        "maxMessages": 4,
-        "extraCurrencySupported": false
-      }
-    ]
-  },
-  {
-    "app_name": "dewallet",
-    "name": "DeWallet",
-    "image": "https://raw.githubusercontent.com/delab-team/manifests-images/main/WalletAvatar.png",
-    "about_url": "https://delabwallet.com",
-    "universal_url": "https://t.me/dewallet?attach=wallet",
-    "bridge": [
-      {
-        "type": "sse",
-        "url": "https://bridge.dewallet.pro/bridge"
-      }
-    ],
-    "platforms": ["ios", "android", "macos", "windows", "linux"],
     "features": [
       {
         "name": "SendTransaction",
@@ -626,35 +638,6 @@
     ]
   },
   {
-    "app_name": "nicegramWallet",
-    "name": "Nicegram Wallet",
-    "image": "https://static.nicegram.app/icon.png",
-    "about_url": "https://nicegram.app",
-    "universal_url": "https://nicegram.app/tc",
-    "deepLink": "nicegram-tc://",
-    "bridge": [
-      {
-        "type": "sse",
-        "url": "https://tc.nicegram.app/bridge"
-      },
-      {
-        "type": "js",
-        "key": "nicegramWallet"
-      }
-    ],
-    "platforms": [
-      "ios",
-      "android"
-    ],
-    "features": [
-      {
-        "name": "SendTransaction",
-        "maxMessages": 255,
-        "extraCurrencySupported": false
-      }
-    ]
-  },
-  {
     "app_name": "echoooTonWallet",
     "name": "EchoooWallet",
     "image": "https://cdn.echooo.xyz/front-end/source/images/logo/echooo-ton.png",
@@ -893,7 +876,7 @@
       "url": "https://connect.ton.org/bridge"
     }
   ],
-  "platforms": ["windows", "macos"],
+  "platforms": ["ios", "android", "windows", "macos"],
   "features": [
     {
       "name": "SendTransaction",
@@ -905,5 +888,71 @@
       "types": ["text", "binary", "cell"]
     }
   ]
- }
+ },
+    {
+  "app_name": "sociawallet",
+  "name": "SociaWallet",
+  "image": "https://wallet.sociafober.me/logos/sociawallet.png",
+  "about_url": "https://socia.ton.run",
+  "universal_url": "https://t.me/SociaWalletBot/main",
+  "bridge": [
+    {
+      "type": "sse",
+      "url": "https://connect.ton.org/bridge"
+    }
+  ],
+  "platforms": ["ios", "android", "macos", "windows", "linux", "chrome", "firefox"],
+  "features": [
+    {
+      "name": "SendTransaction",
+      "maxMessages": 255,
+      "extraCurrencySupported": true
+    },
+    {
+      "name": "SignData",
+      "types": ["text", "binary", "cell"]
+    }
+  ]
+},
+  {
+    "app_name": "giftpass",
+    "name": "GiftPass Wallet",
+    "image": "https://premium.nexastore.cn/wallet/giftpass-288.png",
+    "about_url": "https://premium.nexastore.cn/wallet/",
+    "bridge": [
+      {
+        "type": "js",
+        "key": "giftpass"
+      }
+    ],
+    "platforms": ["chrome"],
+    "features": [
+      {
+        "name": "SendTransaction",
+        "maxMessages": 1,
+        "extraCurrencySupported": false
+      }
+    ]
+  },
+  {
+    "app_name": "dewallet",
+    "name": "DeWallet",
+    "image": "https://storage.coffee.agency/generic/delab/dewallet_logo.png",
+    "about_url": "https://t.me/dewallet",
+    "universal_url": "https://t.me/dewallet?attach=wallet",
+    "bridge": [
+      {
+        "type": "sse",
+        "url": "https://bridge.wallet.coffee.agency/bridge"
+      }
+    ],
+    "platforms": ["ios", "android", "macos", "windows", "linux"],
+    "features": [
+      {
+        "name": "SendTransaction",
+        "maxMessages": 4,
+        "extraCurrencySupported": false
+      }
+    ]
+  }
 ]

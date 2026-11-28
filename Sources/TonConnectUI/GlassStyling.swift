@@ -41,6 +41,24 @@ extension View {
         }
     }
 
+    /// The wallet promoted under the Telegram CTA (upstream's
+    /// `GramWalletButtonStyled`): a full-width tinted button — .glass on 26+,
+    /// the gray bordered shape below — or, when the registry's
+    /// `ui.isButtonTransparent` asks for it, the same button with no fill at all.
+    @ViewBuilder
+    func tcPromotedWalletButtonStyle(transparent: Bool, shape: ButtonBorderShape) -> some View {
+        if transparent {
+            self.buttonStyle(.plain)
+        } else if #available(iOS 26.0, macOS 26.0, *) {
+            self.buttonStyle(.glass)
+                .buttonBorderShape(shape)
+        } else {
+            self.buttonStyle(.bordered)
+                .buttonBorderShape(shape)
+                .tint(.gray)
+        }
+    }
+
     /// Primary CTA buttons: .glassProminent on 26+, borderedProminent below.
     @ViewBuilder
     func tcProminentButtonStyle(shape: ButtonBorderShape = .capsule) -> some View {

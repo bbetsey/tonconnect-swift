@@ -22,10 +22,17 @@ public struct WalletPickerSheet: View {
 
     @State private var screen: Screen = .home
     @State private var connectionFailed = false
+    @State private var connectionDeclined = false
     @State private var connectTask: Task<Void, Never>?
     @State private var detent: PresentationDetent = .medium
+    /// Height the home screen asks for (header + content + footer), measured
+    /// live. Zero until the first layout; `.medium` stands in until then.
+    @State private var homeHeight: CGFloat = 0
 
     private static let telegramWalletID = "telegram-wallet"
+    /// Promoted under the Telegram CTA as its own full-width button (upstream
+    /// 4.1.0 parity); its look follows the registry's `ui` hints.
+    private static let gramWalletID = "gramwallet"
 
     /// Present this yourself only if you are not using ``TonConnectButton``,
     /// which opens the picker on its own.
@@ -36,6 +43,7 @@ public struct WalletPickerSheet: View {
     public var body: some View {
         VStack(spacing: 0) {
             header
+                .measureHeight()
             Group {
                 switch screen {
                 case .home:
@@ -52,14 +60,23 @@ public struct WalletPickerSheet: View {
                     universalQRScreen
                 }
             }
+            .measureHeight()
             Spacer(minLength: 0)
             footer
+                .measureHeight()
         }
-        .presentationDetents([.medium, .large], selection: $detent)
+        .onPreferenceChange(ContentHeightKey.self) { height in
+            // Only the home screen sizes the compact detent: the other screens
+            // either fill it (grid, help) or fit inside it (wallet, QR).
+            guard screen == .home, height > 0, height != homeHeight else { return }
+            homeHeight = height
+        }
+        .presentationDetents([compactDetent, .large], selection: $detent)
         .presentationDragIndicator(.hidden)
         .onChange(of: detent) { newDetent in
             if newDetent != detentTarget { detent = detentTarget }
         }
+        .onChange(of: homeHeight) { _ in detent = detentTarget } // the set changed under the selection
         .ignoresSafeArea()
         .onAppear { loader.load() } // lazily, on open
         .onChange(of: tonConnect.isConnected) { connected in
@@ -68,14 +85,21 @@ public struct WalletPickerSheet: View {
         .onDisappear { connectTask?.cancel() }
     }
 
+    /// The compact detent: as tall as the home screen needs, once measured.
+    /// Upstream's sheet hugs its content; a fixed half-screen `.medium` clipped
+    /// the wallets row the moment the Gram Wallet button joined the home screen.
+    private var compactDetent: PresentationDetent {
+        homeHeight > 0 ? .height(homeHeight) : .medium
+    }
+
     /// The "legitimate" detent: home and its QR are compact, the rest inherit their origin.
     private var detentTarget: PresentationDetent {
         switch screen {
-        case .home: return .medium
-        case .wallet(_, let fromAll): return fromAll ? .large : .medium
+        case .home: return compactDetent
+        case .wallet(_, let fromAll): return fromAll ? .large : compactDetent
         case .allWallets, .help: return .large
-        case .qr(_, let fromAll): return fromAll ? .large : .medium
-        case .homeQR: return .medium
+        case .qr(_, let fromAll): return fromAll ? .large : compactDetent
+        case .homeQR: return compactDetent
         }
     }
 
@@ -86,21 +110,15 @@ public struct WalletPickerSheet: View {
 
     // MARK: - header (circle buttons; title and subtitle depend on the screen)
 
+    /// Strings follow upstream's en.json (`walletModal.*`, `common.*`), 5.0.1.
     private var headerTitle: String {
         switch screen {
-        case .home: return "Connect your TON wallet"
+        case .home: return telegramWallet != nil ? "Use your Telegram wallet" : "Connect your TON wallet"
         case .allWallets: return "Wallets"
         case .wallet(let wallet, _): return wallet.name
         case .help: return "What is a wallet"
         case .qr(let wallet, _): return wallet.name
         case .homeQR: return "Connect your TON wallet"
-        }
-    }
-
-    private var headerSubtitle: String? {
-        switch screen {
-        case .home: return "Use Wallet in Telegram or choose other application"
-        default: return nil
         }
     }
 
@@ -127,13 +145,6 @@ public struct WalletPickerSheet: View {
                 Text(headerTitle)
                     .font(.title3.weight(.bold))
             }
-            if let subtitle = headerSubtitle {
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-            }
         }
         .padding(.top, 16)
         .padding(.horizontal, 16)
@@ -157,6 +168,7 @@ public struct WalletPickerSheet: View {
         case .wallet(_, let fromAll):
             connectTask?.cancel()
             connectionFailed = false
+            connectionDeclined = false
             show(fromAll ? .allWallets : .home)
         case .allWallets, .help:
             show(.home)
@@ -170,7 +182,7 @@ public struct WalletPickerSheet: View {
         }
     }
 
-    // MARK: - home: CTA + "Choose other application" section + icons + folder
+    // MARK: - home: CTA + promoted wallet + "Or choose another app:" row + folder
 
     private var homeView: some View {
         VStack(spacing: 20) {
@@ -183,7 +195,7 @@ public struct WalletPickerSheet: View {
                             .frame(width: 26, height: 26)
                             .foregroundStyle(.white)
                         Spacer()
-                        Text("Connect Wallet in Telegram").font(.headline)
+                        Text("Connect Telegram").font(.headline)
                         Spacer()
                         Image("TelegramPlane", bundle: .module)
                             .resizable()
@@ -196,7 +208,20 @@ public struct WalletPickerSheet: View {
                 }
                 .tcProminentButtonStyle(shape: .roundedRectangle(radius: 16))
             }
-            Text("Choose other application")
+            if let gram = gramWallet {
+                Button { select(gram) } label: {
+                    HStack(spacing: 8) {
+                        walletIcon(gram, size: 24)
+                        Text(gram.name).font(.headline)
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .padding(.horizontal, 8)
+                }
+                .tcPromotedWalletButtonStyle(transparent: gram.ui?.isButtonTransparent == true,
+                                             shape: .roundedRectangle(radius: 16))
+            }
+            Text(telegramWallet != nil || gramWallet != nil ? "Or choose another app:" : "Choose an app:")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             HStack(alignment: .top, spacing: 0) {
@@ -215,9 +240,14 @@ public struct WalletPickerSheet: View {
         loader.wallets.first { $0.appName == Self.telegramWalletID }
     }
 
-    /// Wallets without telegram-wallet (it lives in the CTA): first few in the row, the next go into the folder collage.
+    private var gramWallet: WalletsListEntry? {
+        loader.wallets.first { $0.appName == Self.gramWalletID }
+    }
+
+    /// Wallets without the two promoted ones (they live in the buttons above):
+    /// first few in the row, the next go into the folder collage.
     private var otherWallets: [WalletsListEntry] {
-        loader.wallets.filter { $0.appName != Self.telegramWalletID }
+        loader.wallets.filter { $0.appName != Self.telegramWalletID && $0.appName != Self.gramWalletID }
     }
     private var topWallets: [WalletsListEntry] { Array(otherWallets.prefix(3)) }
     private var collageWallets: [WalletsListEntry] { Array(otherWallets.dropFirst(4).prefix(4)) }
@@ -300,13 +330,18 @@ public struct WalletPickerSheet: View {
             show(.wallet(wallet, fromAll: screen == .allWallets))
         }
         connectionFailed = false
+        connectionDeclined = false
         connectTask = Task {
             do {
                 try await tonConnect.connect(source: source,
                                               items: [.tonAddress(network: nil),
                                                       .tonProof(payload: "tcui-\(UUID().uuidString)")])
             } catch {
-                connectionFailed = true // stay on the wallet screen
+                // Stay on the wallet screen. Upstream says "declined" for every
+                // failure; we keep that word for the wallet's own refusal and say
+                // "failed" when the wallet never got to answer.
+                if case TonConnectError.walletDeclined = error { connectionDeclined = true }
+                connectionFailed = true
             }
         }
     }
@@ -318,7 +353,9 @@ public struct WalletPickerSheet: View {
             Spacer()
             TCSpinner(size: 40)
                 .padding(.top, 24)
-            Text(connectionFailed ? "Connection failed" : "Continue in \(wallet.name)…")
+            Text(connectionFailed
+                 ? (connectionDeclined ? "Connection declined" : "Connection failed")
+                 : "Continue in \(wallet.name)…")
                 .font(.body)
                 .foregroundStyle(connectionFailed ? .primary : .secondary)
             HStack(spacing: 12) {
@@ -416,8 +453,11 @@ public struct WalletPickerSheet: View {
         }
     }
 
+    /// Upstream puts the caption above the QR on both QR screens ("the QR code
+    /// below"), so the caption leads here too.
     private var universalQRScreen: some View {
         VStack(spacing: 20) {
+            qrCaption("Scan with your mobile wallet")
             qrCard {
                 Image("TonGlyph", bundle: .module)
                     .resizable()
@@ -429,29 +469,28 @@ public struct WalletPickerSheet: View {
                     .padding(4)
                     .background(.white, in: RoundedRectangle(cornerRadius: 16))
             }
-            Text("Scan with your mobile wallet")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
         }
         .padding(.vertical, 16)
     }
 
     private func qrScreen(_ wallet: WalletsListEntry) -> some View {
         VStack(spacing: 20) {
+            qrCaption("Scan the QR code below with your phone’s or \(wallet.name)’s camera")
             qrCard {
                 walletIcon(wallet, size: 52)
                     .padding(4)
                     .background(.white, in: RoundedRectangle(cornerRadius: 16))
             }
-            Text("Scan the QR code with \(wallet.name) on another device")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
         }
         .padding(.vertical, 16)
+    }
+
+    private func qrCaption(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 32)
     }
 
     /// A white near-full-width QR card; the overlay is a centered logo
@@ -535,4 +574,19 @@ private extension Color {
     /// adaptive chameleon (#007AFF light / #0A84FF dark) that drifts toward cyan
     /// on a white background in dark mode.
     static let tonBrandBlue = Color(red: 0.0, green: 0.596, blue: 0.918)
+}
+
+/// Sum of the measured heights of the sheet's three bands (header, screen,
+/// footer) — what the compact detent should be when the screen hugs its content.
+private struct ContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value += nextValue() }
+}
+
+private extension View {
+    func measureHeight() -> some View {
+        background(GeometryReader { proxy in
+            Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
+        })
+    }
 }

@@ -9,6 +9,41 @@ allows a zero-major package. That is what makes the `from:` requirement in the
 installation snippet safe to follow — every version it accepts is meant to keep
 compiling.
 
+## Unreleased
+
+Additive: one new public field and one new nested type on `WalletsListEntry`;
+every existing call compiles as before.
+
+### Added
+
+- `WalletsListEntry.ui`, of the new `WalletsListEntry.UIHints`, carries the
+  registry's `ui` object (SDK parity: `WalletInfoUI`): presentation hints the
+  registry can change without a package release. Its one field so far,
+  `isButtonTransparent`, asks for a promoted button without a background fill.
+- `WalletPickerSheet` promotes Gram Wallet as its own full-width button under
+  the Telegram button, as upstream's 5.0.1 modal does, and drops the fill when
+  the registry sets `isButtonTransparent`. The wallets row then starts with the
+  next wallets of the registry.
+
+### Changed
+
+- The picker's strings now read as upstream's 5.0.1 English locale does: the
+  home title is "Use your Telegram wallet" when that wallet is offered, the
+  button says "Connect Telegram", the row is introduced by "Or choose another
+  app:", a wallet's refusal reads "Connection declined" (any other failure
+  still "Connection failed"), and the per-wallet QR screen says "Scan the QR
+  code below with your phone's or <wallet>'s camera". The home subtitle is gone.
+- The picker's compact height now follows the home screen's content instead
+  of the fixed half-screen `.medium` detent, which clipped the wallets row once
+  the promoted button was there.
+- The bundled wallet-registry snapshot now matches `wallets-v2.json` as of
+  2026-10-12: 38 entries, of which 32 apply on iOS (ios platform plus an SSE
+  bridge), up from 36 and 30. New entries: `telegram` (Telegram's own wallet,
+  `https://t.me/sendgrams`), `sociawallet`, `giftpass` (chrome only); removed:
+  `nicegramWallet`. The Wallet in Telegram entry is now named "Walt (ex. Wallet)"
+  and its link moved from `t.me/wallet` to `t.me/walt`; Tonkeeper is now named
+  "Keeper"; Bron now declares iOS; DeWallet moved its bridge.
+
 ## 1.0.1 — 2026-09-15
 
 A patch: no public API changed. Two additions are new types a consumer may
