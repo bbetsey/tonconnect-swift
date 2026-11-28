@@ -23,12 +23,12 @@ sources themselves are used unmodified; the bundling step is the only change.
 
 Packages contained in that bundle:
 
-  @tonconnect/sdk                     4.0.0  Apache-2.0  Copyright 2022 tonkeeper
+  @tonconnect/sdk                     5.1.0  Apache-2.0  Copyright 2022 tonkeeper
   @tonconnect/protocol                3.0.0  Apache-2.0  Copyright 2022 tonkeeper
   @tonconnect/isomorphic-eventsource  0.0.2  Apache-2.0  Copyright 2022 tonkeeper
   @tonconnect/isomorphic-fetch        0.0.3  Apache-2.0  Copyright 2022 tonkeeper
-  eventsource                         2.0.2  MIT         Copyright (c) EventSource GitHub organisation
   tweetnacl (JavaScript)              1.0.3  Unlicense   (public domain)
+  tweetnacl-util                      0.15.1 Unlicense   (public domain)
 
 ================================================================================
 2. TweetNaCl, C reference implementation
