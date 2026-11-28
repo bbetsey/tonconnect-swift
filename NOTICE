@@ -46,3 +46,20 @@ Sources/CTweetNacl/randombytes_shim.c and its header are NOT part of TweetNaCl.
 They are our own code: TweetNaCl requires the host to supply the `randombytes`
 symbol, and the shim provides it together with a seam that lets Swift install the
 randomness source. They are covered by this repository's Apache-2.0 license.
+
+================================================================================
+3. TON Connect UI artwork
+   Sources/TonConnectUI/Resources/Media.xcassets/Diamond.imageset/diamond.png
+   Sources/TonConnectUI/Resources/Media.xcassets/TelegramGlyph.imageset/telegram-glyph.svg
+================================================================================
+
+Copyright 2022 tonkeeper
+Licensed under the Apache License, Version 2.0.
+
+Upstream: https://github.com/ton-connect/sdk (commit a3cc577b)
+
+diamond.png is packages/ui/src/app/components/diamond/diamond.webp converted
+from WebP to PNG (512 x 512, alpha kept); the image is otherwise unchanged.
+telegram-glyph.svg is the path of the TelegramIcon component in
+packages/ui/src/app/components/icons/telegram-icon.tsx, saved as a standalone
+SVG with a white fill.

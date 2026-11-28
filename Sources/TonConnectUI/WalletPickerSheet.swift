@@ -197,13 +197,22 @@ public struct WalletPickerSheet: View {
     }
 
     private var header: some View {
-        VStack(spacing: 12) {
-            ZStack {
+        VStack(spacing: showsDiamond ? 4 : 12) {
+            ZStack(alignment: .top) {
                 if screen != .home {
                     Text(headerTitle)
                         .font(.title3.weight(.bold))
                         .lineLimit(1)
                         .padding(.horizontal, 56) // keep clear of the side circle buttons
+                        .frame(minHeight: 32) // centred on the circle buttons
+                }
+                if showsDiamond {
+                    // Between the circle buttons, its top level with theirs
+                    // (upstream `TelegramDiamondStyled`, a static drop shadow:
+                    // 0 8px 28px rgba(40, 120, 255, 0.45)).
+                    DiamondView(size: Self.diamondSize)
+                        .shadow(color: Color(red: 40 / 255, green: 120 / 255, blue: 1).opacity(0.45),
+                                radius: 14, y: 8)
                 }
                 HStack {
                     if screen == .home {
@@ -222,6 +231,15 @@ public struct WalletPickerSheet: View {
         }
         .padding(.top, 16)
         .padding(.horizontal, 16)
+    }
+
+    /// The diamond's side above the home title (upstream `DIAMOND_SIZE`).
+    private static let diamondSize: CGFloat = 120
+
+    /// Upstream shows the diamond on the home screen only when it leads with
+    /// the Telegram button.
+    private var showsDiamond: Bool {
+        screen == .home && !loader.wallets.isEmpty && layout.primaryWallet != nil
     }
 
     /// Header circle button (original's style): an icon on a gray circle.
@@ -263,26 +281,22 @@ public struct WalletPickerSheet: View {
         let layout = self.layout
         return VStack(spacing: 20) {
             if let telegram = layout.primaryWallet {
+                // Upstream `ConnectButton`: a pill at least 54pt tall, the
+                // glyph inline before the 17pt semibold label, centred as one.
                 Button { select(telegram) } label: {
-                    HStack {
-                        Image("AtWalletGlyph", bundle: .module)
+                    HStack(spacing: 8) {
+                        Image("TelegramGlyph", bundle: .module)
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 26, height: 26)
+                            .frame(width: 19, height: 15)
                             .foregroundStyle(.white)
-                        Spacer()
+                            .accessibilityHidden(true)
                         Text("Connect Telegram").font(.headline)
-                        Spacer()
-                        Image("TelegramPlane", bundle: .module)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 26, height: 26)
-                            .cornerRadius(6)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .frame(maxWidth: .infinity, minHeight: Self.connectButtonMinHeight)
                     .padding(.horizontal, 8)
                 }
-                .tcProminentButtonStyle(shape: .roundedRectangle(radius: 16))
+                .tcProminentButtonStyle(shape: .capsule)
             }
             if let gram = layout.secondaryWallet {
                 Button { select(gram) } label: {
@@ -291,11 +305,11 @@ public struct WalletPickerSheet: View {
                         Text(gram.displayName).font(.headline)
                     }
                     .foregroundStyle(.primary)
-                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .frame(maxWidth: .infinity, minHeight: Self.connectButtonMinHeight)
                     .padding(.horizontal, 8)
                 }
                 .tcPromotedWalletButtonStyle(transparent: gram.ui?.isButtonTransparent == true,
-                                             shape: .roundedRectangle(radius: 16))
+                                             shape: .capsule)
             }
             if layout.isRowFoldable {
                 otherWalletsToggle(layout.toggleWallets)
@@ -312,6 +326,12 @@ public struct WalletPickerSheet: View {
         .padding(.horizontal, 24)
         .padding(.top, 24)
     }
+
+    /// The full-width buttons' minimum label height. The button styles pad the
+    /// label by about 5pt above and below on iOS 26, so the buttons come out at
+    /// upstream `ConnectButtonStyled`'s `min-height: 54px`. A minimum, so
+    /// enlarged text can still grow them.
+    private static let connectButtonMinHeight: CGFloat = 44
 
     /// Compact mode's "Other wallets" toggle (upstream `OtherWalletsToggleStyled`):
     /// folded, a stack of the row's first icons, the label and a chevron down;
@@ -422,7 +442,8 @@ public struct WalletPickerSheet: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84))], spacing: 16) {
                 ForEach(layout.gridWallets) { wallet in
-                    walletCell(wallet, iconSize: 64)
+                    // Upstream `WalletLabeledItem` draws Telegram's icon round.
+                    walletCell(wallet, iconSize: 64, round: isTelegram(wallet))
                 }
             }
             .padding(16)
@@ -431,10 +452,10 @@ public struct WalletPickerSheet: View {
 
     // MARK: - shared wallet cell
 
-    private func walletCell(_ wallet: WalletsListEntry, iconSize: CGFloat) -> some View {
+    private func walletCell(_ wallet: WalletsListEntry, iconSize: CGFloat, round: Bool = false) -> some View {
         Button { select(wallet) } label: {
             VStack(spacing: 4) {
-                walletIcon(wallet, size: iconSize)
+                walletIcon(wallet, size: iconSize, round: round)
                 Text(wallet.displayName).font(.caption).lineLimit(1)
             }
             .frame(minHeight: 44)
@@ -442,14 +463,29 @@ public struct WalletPickerSheet: View {
         .buttonStyle(.plain)
     }
 
-    private func walletIcon(_ wallet: WalletsListEntry, size: CGFloat) -> some View {
+    /// A wallet's icon: a rounded square, or a circle where upstream draws it round.
+    @ViewBuilder
+    private func walletIcon(_ wallet: WalletsListEntry, size: CGFloat, round: Bool = false) -> some View {
+        let image = walletImage(wallet).frame(width: size, height: size)
+        if round {
+            image.clipShape(Circle())
+        } else {
+            image.clipShape(RoundedRectangle(cornerRadius: (size * 0.24).rounded()))
+        }
+    }
+
+    /// The icon's image, unclipped, with a spinner while it loads.
+    private func walletImage(_ wallet: WalletsListEntry) -> some View {
         AsyncImage(url: wallet.image) { image in
             image.resizable().aspectRatio(contentMode: .fit)
         } placeholder: {
             TCSpinner(size: 14)
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: (size * 0.24).rounded()))
+    }
+
+    /// The built-in Telegram wallet, whose icon upstream draws round in some places.
+    private func isTelegram(_ wallet: WalletsListEntry) -> Bool {
+        wallet.appName == WalletPickerHomeLayout.telegramAppName
     }
 
     // MARK: - select (facade only)
@@ -481,8 +517,11 @@ public struct WalletPickerSheet: View {
     private func walletScreen(_ wallet: WalletsListEntry, fromAll: Bool) -> some View {
         VStack(spacing: 24) {
             Spacer()
-            TCSpinner(size: 40)
-                .padding(.top, 24)
+            // Upstream `WalletStatusIconStyled`: waiting, or error once the attempt failed.
+            WalletStatusIcon(status: connectionFailed ? .error : .waiting, round: isTelegram(wallet)) {
+                walletImage(wallet)
+            }
+            .padding(.top, 24)
             Text(connectionFailed
                  ? (connectionDeclined ? "Connection declined" : "Connection failed")
                  : "Continue in \(wallet.displayName)…")
@@ -538,15 +577,11 @@ public struct WalletPickerSheet: View {
     /// header), the code, what to do with it, then Open Link and Copy Link.
     private var universalQRScreen: some View {
         qrLayout(caption: "Scan with your mobile wallet") {
-            Image("TonGlyph", bundle: .module)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 26, height: 26)
-                .foregroundStyle(.white)
-                .frame(width: 52, height: 52)
-                .background(Color.tonBrandBlue, in: Circle())
-                .padding(4)
-                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            // Upstream `QrDiamond`: the diamond over a cleared middle of the
+            // code, its 75pt box larger than the 60pt cleared square. White on
+            // the white card, the square clears the modules without showing.
+            DiamondView(size: 75)
+                .background(Color.white.frame(width: 60, height: 60))
         }
     }
 
@@ -690,14 +725,6 @@ public struct WalletPickerSheet: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }
-}
-
-private extension Color {
-    /// TON brand blue (#0098EA) — FIXED, not the system .blue: the badge sits on
-    /// the always-white QR card, while systemBlue is an adaptive chameleon
-    /// (#007AFF light / #0A84FF dark) that drifts toward cyan on a white
-    /// background in dark mode.
-    static let tonBrandBlue = Color(red: 0.0, green: 0.596, blue: 0.918)
 }
 
 /// The sheet's width and how much of its bottom the safe area covers (the home
