@@ -1,9 +1,15 @@
 import SwiftUI
 import TonConnectCore
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// Wallet-picker bottom sheet (v3 design after the current @tonconnect/ui):
-/// home → allWallets / wallet / help / qr. The screen is a single enum, switched without animations.
-/// No UIApplication.open here — opening the wallet is encapsulated in connect().
+/// home → allWallets / wallet / qr, and home → homeQR. The screen is a single
+/// enum, switched without animations. Selecting a wallet opens it through
+/// connect(); the only link the sheet opens itself is the QR screens' "Open Link".
 public struct WalletPickerSheet: View {
 
     /// Current sheet screen. fromAll — where we came from (for the detent and back navigation).
@@ -11,7 +17,6 @@ public struct WalletPickerSheet: View {
         case home
         case allWallets
         case wallet(WalletsListEntry, fromAll: Bool)
-        case help
         case qr(WalletsListEntry, fromAll: Bool)
         case homeQR
     }
@@ -19,6 +24,7 @@ public struct WalletPickerSheet: View {
     @ObservedObject var tonConnect: TonConnect
     @StateObject private var loader = WalletsListLoader()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     @State private var screen: Screen = .home
     @State private var connectionFailed = false
@@ -28,6 +34,16 @@ public struct WalletPickerSheet: View {
     /// Height the home screen asks for (header + content + footer), measured
     /// live. Zero until the first layout; `.medium` stands in until then.
     @State private var homeHeight: CGFloat = 0
+    /// Height the compact QR screen on show asks for, measured the same way.
+    /// Zero until a QR screen is first laid out; the home height stands in.
+    @State private var qrHeight: CGFloat = 0
+    /// The sheet's width and the part of it the bottom safe area covers: the QR
+    /// card's side comes from the first, the inset under footerless screens
+    /// from the second.
+    @State private var sheetMetrics = SheetMetrics()
+    /// Whether "Copy Link" reads "Copied" right now, and the task that turns it back.
+    @State private var isLinkCopied = false
+    @State private var copiedResetTask: Task<Void, Never>?
     /// The loaded wallets with rank ties shuffled: drawn when the sheet appears
     /// and when the loader publishes a different list, never on re-render, so
     /// tiles stay where they are while the sheet is open.
@@ -65,8 +81,6 @@ public struct WalletPickerSheet: View {
                     gridView
                 case .wallet(let wallet, let fromAll):
                     walletScreen(wallet, fromAll: fromAll)
-                case .help:
-                    helpView
                 case .qr(let wallet, _):
                     qrScreen(wallet)
                 case .homeQR:
@@ -78,18 +92,33 @@ public struct WalletPickerSheet: View {
             footer
                 .measureHeight()
         }
+        .background(GeometryReader { proxy in
+            Color.clear.preference(key: SheetMetricsKey.self,
+                                   value: SheetMetrics(width: proxy.size.width,
+                                                       bottomSafeArea: proxy.safeAreaInsets.bottom))
+        })
+        .onPreferenceChange(SheetMetricsKey.self) { metrics in
+            if metrics != sheetMetrics { sheetMetrics = metrics }
+        }
         .onPreferenceChange(ContentHeightKey.self) { height in
-            // Only the home screen sizes the compact detent: the other screens
-            // either fill it (grid, help) or fit inside it (wallet, QR).
-            guard screen == .home, height > 0, height != homeHeight else { return }
-            homeHeight = height
+            // The screens that hug their content size the compact detent: home,
+            // and the QR screens shown from it. The grid fills `.large`; the
+            // wallet screen stretches to whatever it is given and keeps home's.
+            guard height > 0 else { return }
+            if screen == .home {
+                if height != homeHeight { homeHeight = height }
+            } else if isCompactQRScreen {
+                if height != qrHeight { qrHeight = height }
+            }
         }
         .presentationDetents([compactDetent, .large], selection: $detent)
         .presentationDragIndicator(.hidden)
         .onChange(of: detent) { newDetent in
             if newDetent != detentTarget { detent = detentTarget }
         }
-        .onChange(of: homeHeight) { _ in detent = detentTarget } // the set changed under the selection
+        // the set changed under the selection
+        .onChange(of: homeHeight) { _ in detent = detentTarget }
+        .onChange(of: qrHeight) { _ in detent = detentTarget }
         .ignoresSafeArea()
         .onAppear {
             loader.load() // lazily, on open; publishes the local list synchronously
@@ -107,11 +136,22 @@ public struct WalletPickerSheet: View {
         .onDisappear { connectTask?.cancel() }
     }
 
-    /// The compact detent: as tall as the home screen needs, once measured.
-    /// Upstream's sheet hugs its content; a fixed half-screen `.medium` clipped
-    /// the wallets row the moment the Gram Wallet button joined the home screen.
+    /// The compact detent: as tall as the screen on show needs, once measured —
+    /// a QR screen its own height (the code, caption and buttons), every other
+    /// screen the home height. Upstream's sheet hugs its content; a fixed
+    /// half-screen `.medium` clipped the wallets row the moment the Gram Wallet
+    /// button joined the home screen.
     private var compactDetent: PresentationDetent {
-        homeHeight > 0 ? .height(homeHeight) : .medium
+        let height = isCompactQRScreen && qrHeight > 0 ? qrHeight : homeHeight
+        return height > 0 ? .height(height) : .medium
+    }
+
+    /// A QR screen shown in the compact detent (not one reached from All Wallets).
+    private var isCompactQRScreen: Bool {
+        switch screen {
+        case .homeQR, .qr(_, fromAll: false): return true
+        default: return false
+        }
     }
 
     /// The "legitimate" detent: home and its QR are compact, the rest inherit their origin.
@@ -119,7 +159,7 @@ public struct WalletPickerSheet: View {
         switch screen {
         case .home: return compactDetent
         case .wallet(_, let fromAll): return fromAll ? .large : compactDetent
-        case .allWallets, .help: return .large
+        case .allWallets: return .large
         case .qr(_, let fromAll): return fromAll ? .large : compactDetent
         case .homeQR: return compactDetent
         }
@@ -139,17 +179,18 @@ public struct WalletPickerSheet: View {
     private func show(_ newScreen: Screen) {
         screen = newScreen
         detent = detentTarget
+        copiedResetTask?.cancel() // "Copied" belongs to the QR screen it was tapped on
+        isLinkCopied = false
     }
 
     // MARK: - header (circle buttons; title and subtitle depend on the screen)
 
-    /// Strings follow upstream's en.json (`walletModal.*`, `common.*`), 5.0.1.
+    /// Strings follow upstream's en.json (`walletModal.*`, `common.*`), 6.0.0.
     private var headerTitle: String {
         switch screen {
         case .home: return layout.title
         case .allWallets: return "Wallets"
         case .wallet(let wallet, _): return wallet.displayName
-        case .help: return "What is a wallet"
         case .qr(let wallet, _): return wallet.displayName
         case .homeQR: return "Connect your TON wallet"
         }
@@ -203,7 +244,7 @@ public struct WalletPickerSheet: View {
             connectionFailed = false
             connectionDeclined = false
             show(fromAll ? .allWallets : .home)
-        case .allWallets, .help:
+        case .allWallets:
             show(.home)
         case .home:
             break
@@ -466,55 +507,6 @@ public struct WalletPickerSheet: View {
         .padding(.horizontal, 16)
     }
 
-    // MARK: - help "What is a wallet" (via the "?" button)
-
-    private var helpView: some View {
-        ScrollView {
-            VStack(spacing: 32) {
-                Spacer()
-                helpSection(icon: "lock",
-                            title: "Secure digital assets storage",
-                            text: "A wallet protects and manages your digital assets including TON, tokens and collectables.")
-                helpSection(icon: "person.crop.circle",
-                            title: "Control your Web3 identity",
-                            text: "Manage your digital identity and access decentralized applications with ease. Maintain control over your data and engage securely in the blockchain ecosystem.")
-                helpSection(icon: "arrow.left.arrow.right",
-                            title: "Effortless crypto transactions",
-                            text: "Easily send, receive, monitor your cryptocurrencies. Streamline your operations with decentralized applications.")
-                Button { show(.allWallets) } label: {
-                    HStack(spacing: 8) {
-                        Text("Get a Wallet").font(.headline)
-                        Image("WalletGlyph", bundle: .module)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 17, height: 16)
-                    }
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                }
-                .tcSecondaryButtonStyle()
-                Spacer()
-            }
-            .padding(.horizontal, 36)
-        }
-    }
-
-    private func helpSection(icon: String, title: String, text: String) -> some View {
-        VStack(spacing: 16) {
-            Image(systemName: icon)
-                .font(.system(size: 42))
-                .foregroundStyle(.secondary)
-            VStack(spacing: 8) {
-                Text(title).font(.headline)
-                Text(text)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-        }
-    }
-
     // MARK: - degraded empty state
 
     private var emptyStateView: some View {
@@ -542,44 +534,53 @@ public struct WalletPickerSheet: View {
         }
     }
 
-    /// Upstream puts the caption above the QR on both QR screens ("the QR code
-    /// below"), so the caption leads here too.
+    /// Both QR screens, top to bottom as upstream 6.0.0: the title (in the
+    /// header), the code, what to do with it, then Open Link and Copy Link.
     private var universalQRScreen: some View {
-        VStack(spacing: 20) {
-            qrCaption("Scan with your mobile wallet")
-            qrCard {
-                Image("TonGlyph", bundle: .module)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 26, height: 26)
-                    .foregroundStyle(.white)
-                    .frame(width: 52, height: 52)
-                    .background(Color.tonBrandBlue, in: Circle())
-                    .padding(4)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
-            }
+        qrLayout(caption: "Scan with your mobile wallet") {
+            Image("TonGlyph", bundle: .module)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 26, height: 26)
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(Color.tonBrandBlue, in: Circle())
+                .padding(4)
+                .background(.white, in: RoundedRectangle(cornerRadius: 16))
         }
-        .padding(.vertical, 16)
     }
 
     private func qrScreen(_ wallet: WalletsListEntry) -> some View {
-        VStack(spacing: 20) {
-            qrCaption("Scan the QR code below with your phone’s or \(wallet.displayName)’s camera")
-            qrCard {
-                walletIcon(wallet, size: 52)
-                    .padding(4)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 16))
-            }
+        qrLayout(caption: "Scan the QR code with your phone’s or \(wallet.displayName)’s camera") {
+            walletIcon(wallet, size: 52)
+                .padding(4)
+                .background(.white, in: RoundedRectangle(cornerRadius: 16))
         }
-        .padding(.vertical, 16)
     }
 
-    private func qrCaption(_ text: String) -> some View {
-        Text(text)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 32)
+    /// Every part has a definite height (the card is a square of the sheet's
+    /// width, the caption wraps at its ideal height), so the measured height is
+    /// what the screen needs whatever detent it is first laid out in.
+    private func qrLayout(caption: String, @ViewBuilder logo: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            qrCard(overlay: logo)
+            Text(caption)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+                .padding(.top, 14)
+            qrLinkButtons
+                .padding(.top, 32)
+        }
+        .padding(.top, 20)
+        .padding(.bottom, 16)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The side of the QR card: the sheet's width less the 24pt margins.
+    private var qrCardSide: CGFloat {
+        max(sheetMetrics.width - 2 * 24, 0)
     }
 
     /// A white near-full-width QR card; the overlay is a centered logo
@@ -593,30 +594,81 @@ public struct WalletPickerSheet: View {
             }
             overlay()
         }
-        .frame(maxWidth: .infinity)
-        .aspectRatio(1, contentMode: .fit)
         .padding(20)
+        .frame(width: qrCardSide, height: qrCardSide)
         .background(.white, in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    /// Open Link and Copy Link (upstream `ButtonsWrapper`), both on the link the
+    /// QR encodes; disabled until the connect attempt has published it.
+    private var qrLinkButtons: some View {
+        let link = tonConnect.connectLink
+        return HStack(spacing: 10) {
+            Button { if let link { openConnectLink(link) } } label: {
+                Text("Open Link")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+            }
+            .tcSecondaryButtonStyle()
+            Button { if let link { copyConnectLink(link) } } label: {
+                Text(isLinkCopied ? "Copied" : "Copy Link")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+            }
+            .tcSecondaryButtonStyle()
+        }
+        .controlSize(.large)
+        .disabled(link == nil)
         .padding(.horizontal, 24)
     }
 
-    // MARK: - footer: branding strip; on the wallet/QR screen — the wallet row with GET
+    /// Opens the link the QR shows in this attempt, with the return strategy
+    /// added the way the engines add it when connect() opens a wallet — the
+    /// attempt keeps waiting, nothing is restarted.
+    private func openConnectLink(_ link: URL) {
+        openURL(WalletLink.appendingReturnStrategy(tonConnect.returnStrategy.queryValue, to: link))
+    }
+
+    /// Copies the link as the QR encodes it and reads "Copied" for 1.5s, as
+    /// upstream's `onCopy` does; a second tap starts the 1.5s over.
+    private func copyConnectLink(_ link: URL) {
+        #if canImport(UIKit)
+        UIPasteboard.general.string = link.absoluteString
+        #elseif canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link.absoluteString, forType: .string)
+        #endif
+        copiedResetTask?.cancel()
+        isLinkCopied = true
+        copiedResetTask = Task {
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard !Task.isCancelled else { return }
+            isLinkCopied = false
+        }
+    }
+
+    // MARK: - footer: the wallet row with Get on the wallet/QR screen, otherwise a bottom inset
 
     @ViewBuilder
     private var footer: some View {
-        VStack(spacing: 0) {
-            Divider()
-            switch screen {
-            case .wallet(let wallet, _), .qr(let wallet, _):
+        switch screen {
+        case .wallet(let wallet, _), .qr(let wallet, _):
+            VStack(spacing: 0) {
+                Divider()
                 walletFooter(wallet)
-            default:
-                brandFooter
             }
+            .padding(.bottom, 16)
+            .background(footerBackground)
+        default:
+            // The sheet ignores the safe area, so a screen with no footer keeps
+            // its content clear of the bottom edge and the home indicator here.
+            Color.clear
+                .frame(height: sheetMetrics.bottomSafeArea + 16)
         }
-        .padding(.bottom, 16)
-        .background(footerBackground)
     }
-    
+
     private var footerBackground: Color {
         #if canImport(UIKit)
         Color(uiColor: .systemGray5)
@@ -625,30 +677,13 @@ public struct WalletPickerSheet: View {
         #endif
     }
 
-    private var brandFooter: some View {
-        HStack(spacing: 8) {
-            Image("TonGlyph", bundle: .module)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 14, height: 14)
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(Color.tonBrandBlue, in: Circle())
-            Text("TON ").font(.callout.weight(.heavy)) + Text("Connect").font(.callout)
-            Spacer()
-            headerIconButton("questionmark") { show(.help) }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-    }
-
     private func walletFooter(_ wallet: WalletsListEntry) -> some View {
         HStack(spacing: 12) {
             walletIcon(wallet, size: 36)
             Text(wallet.displayName).font(.body.weight(.semibold))
             Spacer()
             if let about = wallet.aboutURL {
-                Link("GET", destination: about)
+                Link("Get", destination: about)
                     .font(.callout.weight(.bold))
             }
         }
@@ -658,11 +693,31 @@ public struct WalletPickerSheet: View {
 }
 
 private extension Color {
-    /// TON brand blue (#0098EA) — FIXED, not the system .blue: the badges sit on
-    /// the always-white QR card and the footer backdrop, while systemBlue is an
-    /// adaptive chameleon (#007AFF light / #0A84FF dark) that drifts toward cyan
-    /// on a white background in dark mode.
+    /// TON brand blue (#0098EA) — FIXED, not the system .blue: the badge sits on
+    /// the always-white QR card, while systemBlue is an adaptive chameleon
+    /// (#007AFF light / #0A84FF dark) that drifts toward cyan on a white
+    /// background in dark mode.
     static let tonBrandBlue = Color(red: 0.0, green: 0.596, blue: 0.918)
+}
+
+/// The sheet's width and how much of its bottom the safe area covers (the home
+/// indicator; zero where there is none).
+private struct SheetMetrics: Equatable {
+    var width: CGFloat = 0
+    var bottomSafeArea: CGFloat = 0
+}
+
+/// One view reports the metrics, but `reduce` also sees the default value of
+/// every subtree that reports nothing, and those can come after the real one:
+/// plain `value = nextValue()` let a zero overwrite the sheet's width. With a
+/// single reporter the largest value is the real one.
+private struct SheetMetricsKey: PreferenceKey {
+    static let defaultValue = SheetMetrics()
+    static func reduce(value: inout SheetMetrics, nextValue: () -> SheetMetrics) {
+        let next = nextValue()
+        value = SheetMetrics(width: max(value.width, next.width),
+                             bottomSafeArea: max(value.bottomSafeArea, next.bottomSafeArea))
+    }
 }
 
 /// Sum of the measured heights of the sheet's three bands (header, screen,

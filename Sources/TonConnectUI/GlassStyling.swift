@@ -27,8 +27,8 @@ extension View {
         }
     }
 
-    /// Secondary action buttons (Retry, Show QR, Get a Wallet, Open wallet,
-    /// Close): .glass on 26+, the gray bordered capsule below.
+    /// Secondary action buttons (Retry, Show QR, Open Link, Copy Link, Open
+    /// wallet, Close): .glass on 26+, the gray bordered capsule below.
     @ViewBuilder
     func tcSecondaryButtonStyle() -> some View {
         if #available(iOS 26.0, macOS 26.0, *) {
