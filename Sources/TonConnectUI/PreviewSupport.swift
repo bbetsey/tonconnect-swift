@@ -83,11 +83,12 @@ private struct FullFlowPreviewHost: View {
 private struct SheetPreviewHost: View {
     @StateObject private var tonConnect = TonConnect(engine: PreviewEngine(), autoRestore: false)
     @State private var isPresented = true
+    var preferences = WalletPickerPreferences()
 
     var body: some View {
         Button("Open wallet picker") { isPresented = true }
             .sheet(isPresented: $isPresented) {
-                WalletPickerSheet(tonConnect: tonConnect)
+                WalletPickerSheet(tonConnect: tonConnect, preferences: preferences)
             }
     }
 }
@@ -101,6 +102,10 @@ struct TonConnectUIPreviews: PreviewProvider {
         SheetPreviewHost()
             .preferredColorScheme(.dark)
             .previewDisplayName("Picker sheet (dark)")
+        SheetPreviewHost(preferences: WalletPickerPreferences(isCompact: true))
+            .previewDisplayName("Picker sheet (compact)")
+        SheetPreviewHost(preferences: WalletPickerPreferences(withSecondaryButton: true))
+            .previewDisplayName("Picker sheet (Gram Wallet button)")
     }
 }
 #endif

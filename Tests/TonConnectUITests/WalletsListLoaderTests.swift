@@ -21,6 +21,19 @@ struct WalletsListLoaderTests {
         #expect(allApplicable)
     }
 
+    /// The bundled snapshot is the real registry of 2026-11-28 (config.ton.org).
+    /// The decoder must take it whole and the iOS filter must leave a sizeable
+    /// list, not the handful a half-failed decode would. The bound is loose on purpose: the snapshot is refreshed by hand
+    /// and the count drifts with the registry.
+    @Test func testBundledSnapshotDecodesIntoAtLeastThirtyIOSWallets() throws {
+        let loader = WalletsListLoader(cacheDirectory: try makeTempDirectory())
+        loader.load()
+        #expect(loader.wallets.count >= 30)
+        let names = Set(loader.wallets.map(\.appName))
+        #expect(names.isSuperset(of: ["telegram-wallet", "tonkeeper", "telegram", "gramwallet"]))
+        #expect(Set(loader.wallets.map(\.appName)).count == loader.wallets.count, "app_name is unique")
+    }
+
     @Test func testLoadPrefersDiskCacheOverSnapshot() throws {
         let dir = try makeTempDirectory()
         try Data(WalletsListFixtures.threeWallets.utf8)

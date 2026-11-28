@@ -12,12 +12,17 @@ import UIKit
 public struct TonConnectButton: View {
     @ObservedObject private var tonConnect: TonConnect
     @State private var isPickerPresented = false
+    private let pickerPreferences: WalletPickerPreferences
 
-    /// - Parameter tonConnect: the facade this button drives. Passing it here
-    ///   rather than reading it from the environment turns a forgotten
-    ///   dependency into a compile error instead of a crash.
-    public init(_ tonConnect: TonConnect) {
+    /// - Parameters:
+    ///   - tonConnect: the facade this button drives. Passing it here
+    ///     rather than reading it from the environment turns a forgotten
+    ///     dependency into a compile error instead of a crash.
+    ///   - pickerPreferences: options for the wallet picker this button opens;
+    ///     the defaults give the standard home screen.
+    public init(_ tonConnect: TonConnect, pickerPreferences: WalletPickerPreferences = WalletPickerPreferences()) {
         self.tonConnect = tonConnect
+        self.pickerPreferences = pickerPreferences
     }
 
     public var body: some View {
@@ -62,7 +67,7 @@ public struct TonConnectButton: View {
         }
         .animation(.default, value: tonConnect.state)
         .sheet(isPresented: $isPickerPresented) {
-            WalletPickerSheet(tonConnect: tonConnect)
+            WalletPickerSheet(tonConnect: tonConnect, preferences: pickerPreferences)
         }
     }
 

@@ -96,6 +96,49 @@ struct WalletsListDecodingTests {
         #expect(jsonly.aboutURL == nil)
         #expect(jsonly.deepLink == nil)
         #expect(jsonly.features == nil)
+        #expect(jsonly.ui == nil)
+    }
+
+    /// The registry grew a `ui` object in 2026-10 (`isButtonTransparent`, a
+    /// rendering hint for the promoted button). It decodes into `UIHints`.
+    @Test func testDecodeListReadsUIHintsObject() throws {
+        let json = """
+        [
+          {
+            "app_name": "gramwallet",
+            "name": "Gram Wallet",
+            "image": "https://example.com/gram.png",
+            "universal_url": "https://connect.gramwallet.io",
+            "bridge": [ { "type": "sse", "url": "https://bridge.gramwallet.io/bridge" } ],
+            "platforms": ["ios", "android"],
+            "ui": { "isButtonTransparent": true }
+          }
+        ]
+        """
+        let entries = try WalletsListEntry.decodeList(from: Data(json.utf8))
+        #expect(entries.count == 1)
+        #expect(entries.first?.isApplicableOnIOS == true)
+        #expect(entries.first?.ui?.isButtonTransparent == true)
+    }
+
+    /// A `ui` object with keys we do not model yet must not knock the entry out.
+    @Test func testDecodeListToleratesUnknownKeysInsideUIHints() throws {
+        let json = """
+        [
+          {
+            "app_name": "future",
+            "name": "Future Wallet",
+            "image": "https://example.com/f.png",
+            "universal_url": "https://example.com/tc",
+            "bridge": [ { "type": "sse", "url": "https://bridge.example.com" } ],
+            "platforms": ["ios"],
+            "ui": { "accentColor": "#ff0000" }
+          }
+        ]
+        """
+        let entries = try WalletsListEntry.decodeList(from: Data(json.utf8))
+        #expect(entries.count == 1)
+        #expect(entries.first?.ui?.isButtonTransparent == nil)
     }
 
     @Test func testDecodeListSkipsEntryWithoutUniversalURL() throws {

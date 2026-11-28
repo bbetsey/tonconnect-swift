@@ -9,6 +9,8 @@ Adding ``TonConnectButton`` to a screen is the whole connect flow — the picker
 the QR for connecting from a second device, the connected state with a disconnect
 menu. Attaching `tonConnectOperationSheet(_:)` to the app's root gives every
 send and sign a window that follows it from "waiting for you" to an outcome.
+``WalletPickerPreferences`` adjusts the picker's home screen, through the button
+or ``WalletPickerSheet`` presented on its own.
 
 The facade is passed explicitly rather than read from the environment: a
 forgotten dependency should be a compile error, not a crash in front of a user.
@@ -19,8 +21,13 @@ forgotten dependency should be a compile error, not a crash in front of a user.
 
 - ``TonConnectButton``
 - ``WalletPickerSheet``
+- ``WalletPickerPreferences``
 
 ### The wallet registry
+
+The wallets the picker offers: the registry's disk cache or the snapshot bundled
+with the package at once, refreshed from the network in the background, and laid
+out in the order the registry's ranks ask for.
 
 - ``WalletsListEntry``
 - ``WalletsListLoader``
