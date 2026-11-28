@@ -143,6 +143,11 @@ private final class CapturedIDs: @unchecked Sendable {
                             clock: ManualReconnectClock())
     }
 
+    private static func clientID(of url: URL) -> String? {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "client_id" })?.value
+    }
+
     /// The /events scenario: 1st subscription → connect-success (SSE id "1",
     /// wallet id 1); subsequent subscriptions → followUp frames (empty by default).
     private func installProvider(wallet: WalletSimulator,
@@ -379,17 +384,23 @@ private final class CapturedIDs: @unchecked Sendable {
         defer { collectorTask.cancel() }
         _ = try await engine.connect(source: Self.source, items: [.tonAddress(network: nil)])
         let store = NativeSessionStore(storage: storage)
-        _ = await pollSession(store) { $0?.walletPublicKeyHex != nil }
+        let session = await pollSession(store) { $0?.walletPublicKeyHex != nil }
+        let clientID = try #require(session?.sessionId)
 
         engine.pauseForTesting() // asleep: the line is closed
         engine.wakeForTesting() // awake: re-subscription
 
-        #expect(await waitUntil {
-            ConnectFakeBridge.recordedRequestURLs
-                .filter { $0.absoluteString.contains("/events") }.count >= 2
-        })
-        let lastGET = ConnectFakeBridge.recordedRequestURLs
-            .last { $0.absoluteString.contains("/events") }
+        // Only this engine's subscriptions count. The previous test's engine can
+        // have a GET /events in flight when it closes, and the fake records it
+        // after reset(): counted, it satisfied ">= 2" before the wake's request
+        // existed and left the connect GET as the last one.
+        let ownSubscriptions: @Sendable () -> [URL] = {
+            ConnectFakeBridge.recordedRequestURLs.filter {
+                $0.path.contains("/events") && Self.clientID(of: $0) == clientID
+            }
+        }
+        #expect(await waitUntil { ownSubscriptions().count >= 2 })
+        let lastGET = ownSubscriptions().last
         #expect(lastGET?.absoluteString.contains("last_event_id=1") == true) // from the same spot
         #expect(await waitUntil { collector.sawDisconnected }) // the "while asleep" event arrived
     }
