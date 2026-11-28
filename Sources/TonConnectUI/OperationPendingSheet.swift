@@ -103,7 +103,7 @@ private struct OperationSheet: View {
             if case .pending = tonConnect.operation,
                tonConnect.opensWalletAutomatically,
                let link = walletReturnLink {
-                Button { openURL(link) } label: {
+                Button { openWalletLink(link, fallback: openURL) } label: {
                     Text("Open wallet")
                         .font(.headline)
                         .foregroundStyle(.primary)
@@ -148,7 +148,7 @@ private struct OperationSheet: View {
                    tonConnect.opensWalletAutomatically,
                    let link = walletReturnLink {
                     jumpedForOperation = tonConnect.operation
-                    openURL(link)
+                    openWalletLink(link, fallback: openURL)
                 }
             case .success:
                 // Auto-dismiss on success: checkmark animation (~0.6s) + time to "see" it.
