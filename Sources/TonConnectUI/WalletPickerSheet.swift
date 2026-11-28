@@ -28,11 +28,17 @@ public struct WalletPickerSheet: View {
     /// Height the home screen asks for (header + content + footer), measured
     /// live. Zero until the first layout; `.medium` stands in until then.
     @State private var homeHeight: CGFloat = 0
+    /// The loaded wallets with rank ties shuffled: drawn when the sheet appears
+    /// and when the loader publishes a different list, never on re-render, so
+    /// tiles stay where they are while the sheet is open.
+    @State private var shuffledWallets: [WalletsListEntry] = []
+    /// The loader's list `shuffledWallets` was drawn from.
+    @State private var shuffledFrom: [WalletsListEntry] = []
 
-    private static let telegramWalletID = "telegram-wallet"
-    /// Promoted under the Telegram CTA as its own full-width button (upstream
-    /// 4.1.0 parity); its look follows the registry's `ui` hints.
-    private static let gramWalletID = "gramwallet"
+    /// Promote Gram Wallet to its own full-width button under the Telegram CTA
+    /// (upstream `withSecondaryButton`, off by default); its look follows the
+    /// registry's `ui` hints. Off, Gram Wallet is an ordinary tile in the row.
+    var showsGramWalletButton = false
 
     /// Present this yourself only if you are not using ``TonConnectButton``,
     /// which opens the picker on its own.
@@ -78,7 +84,15 @@ public struct WalletPickerSheet: View {
         }
         .onChange(of: homeHeight) { _ in detent = detentTarget } // the set changed under the selection
         .ignoresSafeArea()
-        .onAppear { loader.load() } // lazily, on open
+        .onAppear {
+            loader.load() // lazily, on open; publishes the local list synchronously
+            reshuffleWallets() // a fresh draw per appearance, even for an unchanged list
+        }
+        .onChange(of: loader.wallets) { wallets in
+            // A different list swapped in (the network one): draw again. The list
+            // onAppear just drew from is skipped, so one appearance draws once.
+            if wallets != shuffledFrom { reshuffleWallets() }
+        }
         .onChange(of: tonConnect.isConnected) { connected in
             if connected { dismiss() } // success — same as the original
         }
@@ -103,6 +117,15 @@ public struct WalletPickerSheet: View {
         }
     }
 
+    private func reshuffleWallets() {
+        shuffledFrom = loader.wallets
+        shuffledWallets = WalletsListEntry.shufflingRankTies(loader.wallets)
+    }
+
+    private var layout: WalletPickerHomeLayout {
+        WalletPickerHomeLayout(wallets: shuffledWallets, showsSecondaryButton: showsGramWalletButton)
+    }
+
     private func show(_ newScreen: Screen) {
         screen = newScreen
         detent = detentTarget
@@ -113,11 +136,11 @@ public struct WalletPickerSheet: View {
     /// Strings follow upstream's en.json (`walletModal.*`, `common.*`), 5.0.1.
     private var headerTitle: String {
         switch screen {
-        case .home: return telegramWallet != nil ? "Use your Telegram wallet" : "Connect your TON wallet"
+        case .home: return layout.title
         case .allWallets: return "Wallets"
-        case .wallet(let wallet, _): return wallet.name
+        case .wallet(let wallet, _): return wallet.displayName
         case .help: return "What is a wallet"
-        case .qr(let wallet, _): return wallet.name
+        case .qr(let wallet, _): return wallet.displayName
         case .homeQR: return "Connect your TON wallet"
         }
     }
@@ -182,11 +205,12 @@ public struct WalletPickerSheet: View {
         }
     }
 
-    // MARK: - home: CTA + promoted wallet + "Or choose another app:" row + folder
+    // MARK: - home: CTA + optional promoted wallet + "Or choose another app:" row + folder
 
     private var homeView: some View {
-        VStack(spacing: 20) {
-            if let telegram = telegramWallet {
+        let layout = self.layout
+        return VStack(spacing: 20) {
+            if let telegram = layout.primaryWallet {
                 Button { select(telegram) } label: {
                     HStack {
                         Image("AtWalletGlyph", bundle: .module)
@@ -208,11 +232,11 @@ public struct WalletPickerSheet: View {
                 }
                 .tcProminentButtonStyle(shape: .roundedRectangle(radius: 16))
             }
-            if let gram = gramWallet {
+            if let gram = layout.secondaryWallet {
                 Button { select(gram) } label: {
                     HStack(spacing: 8) {
                         walletIcon(gram, size: 24)
-                        Text(gram.name).font(.headline)
+                        Text(gram.displayName).font(.headline)
                     }
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, minHeight: 50)
@@ -221,47 +245,55 @@ public struct WalletPickerSheet: View {
                 .tcPromotedWalletButtonStyle(transparent: gram.ui?.isButtonTransparent == true,
                                              shape: .roundedRectangle(radius: 16))
             }
-            Text(telegramWallet != nil || gramWallet != nil ? "Or choose another app:" : "Choose an app:")
+            Text(layout.rowLabel)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(topWallets) { wallet in
-                    walletCell(wallet, iconSize: 64)
-                    Spacer(minLength: 8)
-                }
-                viewAllTile
-            }
+            walletsRow(layout)
         }
         .padding(.horizontal, 24)
         .padding(.top, 24)
     }
 
-    private var telegramWallet: WalletsListEntry? {
-        loader.wallets.first { $0.appName == Self.telegramWalletID }
+    /// The first wallets and the folder when there are more than fit, otherwise
+    /// every wallet: spread across the width, or scrolling when they do not fit.
+    @ViewBuilder
+    private func walletsRow(_ layout: WalletPickerHomeLayout) -> some View {
+        if layout.showsViewAllTile {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(layout.rowWallets) { wallet in
+                    walletCell(wallet, iconSize: 64)
+                    Spacer(minLength: 8)
+                }
+                viewAllTile(layout.collageWallets)
+            }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(layout.rowWallets) { wallet in
+                        walletCell(wallet, iconSize: 64).frame(maxWidth: .infinity)
+                    }
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 16) {
+                        ForEach(layout.rowWallets) { wallet in
+                            walletCell(wallet, iconSize: 64)
+                        }
+                    }
+                }
+            }
+        }
     }
-
-    private var gramWallet: WalletsListEntry? {
-        loader.wallets.first { $0.appName == Self.gramWalletID }
-    }
-
-    /// Wallets without the two promoted ones (they live in the buttons above):
-    /// first few in the row, the next go into the folder collage.
-    private var otherWallets: [WalletsListEntry] {
-        loader.wallets.filter { $0.appName != Self.telegramWalletID && $0.appName != Self.gramWalletID }
-    }
-    private var topWallets: [WalletsListEntry] { Array(otherWallets.prefix(3)) }
-    private var collageWallets: [WalletsListEntry] { Array(otherWallets.dropFirst(4).prefix(4)) }
 
     /// An iOS-style "folder": a 2×2 collage of the next wallets' thumbnails.
-    private var viewAllTile: some View {
+    private func viewAllTile(_ collageWallets: [WalletsListEntry]) -> some View {
         Button { show(.allWallets) } label: {
             VStack(spacing: 4) {
                 VStack(spacing: 5) {
                     HStack(spacing: 5) {
-                        collageIcon(0); collageIcon(1)
+                        collageIcon(collageWallets, 0); collageIcon(collageWallets, 1)
                     }
                     HStack(spacing: 5) {
-                        collageIcon(2); collageIcon(3)
+                        collageIcon(collageWallets, 2); collageIcon(collageWallets, 3)
                     }
                 }
                 .padding(8)
@@ -278,7 +310,7 @@ public struct WalletPickerSheet: View {
     }
 
     @ViewBuilder
-    private func collageIcon(_ index: Int) -> some View {
+    private func collageIcon(_ collageWallets: [WalletsListEntry], _ index: Int) -> some View {
         if index < collageWallets.count {
             walletIcon(collageWallets[index], size: 20)
         } else {
@@ -291,7 +323,7 @@ public struct WalletPickerSheet: View {
     private var gridView: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84))], spacing: 16) {
-                ForEach(loader.wallets) { wallet in
+                ForEach(layout.gridWallets) { wallet in
                     walletCell(wallet, iconSize: 64)
                 }
             }
@@ -305,7 +337,7 @@ public struct WalletPickerSheet: View {
         Button { select(wallet) } label: {
             VStack(spacing: 4) {
                 walletIcon(wallet, size: iconSize)
-                Text(wallet.name).font(.caption).lineLimit(1)
+                Text(wallet.displayName).font(.caption).lineLimit(1)
             }
             .frame(minHeight: 44)
         }
@@ -355,7 +387,7 @@ public struct WalletPickerSheet: View {
                 .padding(.top, 24)
             Text(connectionFailed
                  ? (connectionDeclined ? "Connection declined" : "Connection failed")
-                 : "Continue in \(wallet.name)…")
+                 : "Continue in \(wallet.displayName)…")
                 .font(.body)
                 .foregroundStyle(connectionFailed ? .primary : .secondary)
             HStack(spacing: 12) {
@@ -475,7 +507,7 @@ public struct WalletPickerSheet: View {
 
     private func qrScreen(_ wallet: WalletsListEntry) -> some View {
         VStack(spacing: 20) {
-            qrCaption("Scan the QR code below with your phone’s or \(wallet.name)’s camera")
+            qrCaption("Scan the QR code below with your phone’s or \(wallet.displayName)’s camera")
             qrCard {
                 walletIcon(wallet, size: 52)
                     .padding(4)
@@ -556,7 +588,7 @@ public struct WalletPickerSheet: View {
     private func walletFooter(_ wallet: WalletsListEntry) -> some View {
         HStack(spacing: 12) {
             walletIcon(wallet, size: 36)
-            Text(wallet.name).font(.body.weight(.semibold))
+            Text(wallet.displayName).font(.body.weight(.semibold))
             Spacer()
             if let about = wallet.aboutURL {
                 Link("GET", destination: about)
