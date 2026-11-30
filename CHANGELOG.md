@@ -152,6 +152,17 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   instead of `UnknownError`. The SDK asks for the wallets list as soon as
   `connect` starts instead of on the first request after it; `connect` does not
   wait for the answer, and a request or restore still waits for it, as before.
+- A successful operation no longer swaps the pending screen for a separate
+  result with confetti. The wallet's icon on the operation sheet becomes the
+  result itself: the pending texts and "Open wallet" fade out, the icon moves
+  to the middle of the sheet, its waiting ring closes and turns green, and the
+  picture dissolves into a green badge of the icon's own shape with a white
+  checkmark. A green wave then leaves the ring, crosses the sheet and lands on
+  its outline as a glow, strongest at the bottom, gone 1.3 seconds after the
+  success; the title appears under the badge and the haptic fires as the wave
+  leaves. A wallet the list does not know has its spinner turn into a round
+  badge the same way. With Reduce Motion on nothing travels and there is no
+  wave: the badge fades in at its place and the title changes.
 
 ### Removed
 
