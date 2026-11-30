@@ -101,6 +101,15 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   wallets" are neutral pills. The wallet's name and "Get" sit in a card of
   their own above the sheet's bottom edge, and "Get" is a button, where it
   was a text link on a grey bar across the sheet.
+- On iOS the Telegram diamond, on the home screen and in the universal QR, is
+  upstream's 3D model, drawn with Metal, where it was a still picture: it
+  turns on its own, gets a spin each time it appears, swells while pressed,
+  turns three times when tapped and can be dragged round and tilted, then
+  tips back level. The still picture stays where the model does not run: with
+  Reduce Motion, until the model's first frame (it then fades out in 0.2s),
+  on a device that draws it at under 20 frames a second, and on macOS. The
+  model draws only while its sheet is on screen and the app is in the
+  foreground. Its data adds about 540 KB to the package's resources.
 - On iOS the wallet opens directly where it can, without a stop in Safari.
   `SystemWalletOpener` first offers an https link as a universal link only;
   for a `t.me` link that the system does not take that way, it then tries
