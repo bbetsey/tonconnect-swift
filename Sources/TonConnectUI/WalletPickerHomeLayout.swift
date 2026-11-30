@@ -70,6 +70,42 @@ struct WalletPickerHomeLayout: Equatable {
             && !rowWallets.isEmpty
     }
 
+    /// What draws the eye to a wallet's icon in a list (upstream `WalletItem`'s
+    /// `glow` and `shine`).
+    struct IconEffects: Equatable {
+        /// A constant halo of the connect blue under the icon.
+        var glows = false
+        /// A light band crossing the icon twice, then stopping.
+        var shines = false
+    }
+
+    /// The effects of a tile in the home row: Gram Wallet glows and shines
+    /// (upstream `mobile-universal-modal`).
+    func rowIconEffects(for wallet: WalletsListEntry) -> IconEffects {
+        let isGram = wallet.appName == Self.gramWalletAppName
+        return IconEffects(glows: isGram, shines: isGram)
+    }
+
+    /// The effects of a tile in the All Wallets grid (upstream
+    /// `WalletLabeledItem`): Gram Wallet and Telegram shine; Gram Wallet also
+    /// glows, unless Telegram stands in the same grid.
+    func gridIconEffects(for wallet: WalletsListEntry) -> IconEffects {
+        let isGram = wallet.appName == Self.gramWalletAppName
+        let isTelegram = wallet.appName == Self.telegramAppName
+        let besideTelegram = gridWallets.contains { $0.appName == Self.telegramAppName }
+        return IconEffects(glows: isGram && !besideTelegram, shines: isGram || isTelegram)
+    }
+
+    /// Whether Gram Wallet's own button shines, fainter than Telegram's
+    /// (upstream `GRAM_WALLET_SHINE_OPACITY`): not when the registry asks for a
+    /// button with no fill.
+    static func secondaryButtonShines(_ wallet: WalletsListEntry) -> Bool {
+        wallet.ui?.isButtonTransparent != true
+    }
+
+    /// How much dimmer Gram Wallet's button shine is than Telegram's.
+    static let secondaryButtonShineOpacity = 0.085
+
     /// Whether a promoted button sits above the row.
     var hasButtonAboveRow: Bool { primaryWallet != nil || secondaryWallet != nil }
 

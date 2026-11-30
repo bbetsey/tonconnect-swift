@@ -8,7 +8,7 @@ import AppKit
 
 /// Wallet-picker bottom sheet (v3 design after the current @tonconnect/ui):
 /// home → allWallets / wallet / qr, and home → homeQR. The screen is a single
-/// enum, switched without animations. Selecting a wallet opens it through
+/// enum; screens change by a crossfade. Selecting a wallet opens it through
 /// connect(); the only link the sheet opens itself is the QR screens' "Open Link".
 public struct WalletPickerSheet: View {
 
@@ -19,12 +19,27 @@ public struct WalletPickerSheet: View {
         case wallet(WalletsListEntry, fromAll: Bool)
         case qr(WalletsListEntry, fromAll: Bool)
         case homeQR
+
+        /// Tells one screen from another: a screen's view carries it as its
+        /// identity, so a change of tag is what the crossfade runs on, and each
+        /// screen reports its measured height under its own.
+        var tag: String {
+            switch self {
+            case .home: return "home"
+            case .allWallets: return "allWallets"
+            case .wallet(let wallet, let fromAll): return "wallet:\(fromAll):\(wallet.id)"
+            case .qr(let wallet, let fromAll): return "qr:\(fromAll):\(wallet.id)"
+            case .homeQR: return "homeQR"
+            }
+        }
     }
 
     @ObservedObject var tonConnect: TonConnect
     @StateObject private var loader = WalletsListLoader()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var screen: Screen = .home
     @State private var connectionFailed = false
@@ -37,6 +52,17 @@ public struct WalletPickerSheet: View {
     /// Height the compact QR screen on show asks for, measured the same way.
     /// Zero until a QR screen is first laid out; the home height stands in.
     @State private var qrHeight: CGFloat = 0
+    /// The height the sheet last left and the one it moved to, kept as detents
+    /// next to the measured ones. The system animates the sheet from one
+    /// detent to another only when it had both before the selection changed:
+    /// it jumps when the selected detent is swapped for one of another
+    /// height, or when a detent is added and selected in the same update.
+    @State private var compactHeights: Set<CGFloat> = []
+    /// The bottom safe-area inset of the window the sheet is shown in. The
+    /// system makes a sheet that much taller than the height its detent asks
+    /// for, whether or not the sheet's content sees the inset (a sheet that
+    /// floats clear of the screen's edge does not).
+    @State private var windowBottomInset: CGFloat = 0
     /// The sheet's width and the part of it the bottom safe area covers: the QR
     /// card's side comes from the first, the inset under footerless screens
     /// from the second.
@@ -70,28 +96,26 @@ public struct WalletPickerSheet: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            header
-                .measureHeight()
-            Group {
-                switch screen {
-                case .home:
-                    if loader.wallets.isEmpty { emptyStateView } else { homeView }
-                case .allWallets:
-                    gridView
-                case .wallet(let wallet, let fromAll):
-                    walletScreen(wallet, fromAll: fromAll)
-                case .qr(let wallet, _):
-                    qrScreen(wallet)
-                case .homeQR:
-                    universalQRScreen
-                }
-            }
-            .measureHeight()
-            Spacer(minLength: 0)
-            footer
-                .measureHeight()
+        ZStack(alignment: .topTrailing) {
+            // The whole screen crossfades, its left button and title with it
+            // (upstream `Crossfade`); only the close button stays put.
+            screenLayout
+                .id(screen.tag)
+                .transition(PickerMotion.crossfade)
+            headerIconButton("xmark") { dismiss() }
+                .padding(.top, 16)
+                .padding(.trailing, 16)
         }
+        // Nothing here runs in an animated transaction: each transition and
+        // each moving part of the toggle carries its own animation. An ambient
+        // one would also animate the size of the sheet's content when the
+        // system resizes the sheet, and the content, centred on its new
+        // height at once, would start out of place and drift back.
+        // A screen that has just outgrown the sheet hangs from its top while
+        // the sheet catches up. The zero minimum is what lets the frame stay
+        // the sheet's size: without it the frame grows with its content and is
+        // centred over the sheet, and the content starts out of place.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .background(GeometryReader { proxy in
             Color.clear.preference(key: SheetMetricsKey.self,
                                    value: SheetMetrics(width: proxy.size.width,
@@ -100,25 +124,30 @@ public struct WalletPickerSheet: View {
         .onPreferenceChange(SheetMetricsKey.self) { metrics in
             if metrics != sheetMetrics { sheetMetrics = metrics }
         }
-        .onPreferenceChange(ContentHeightKey.self) { height in
+        .onPreferenceChange(ContentHeightKey.self) { heights in
             // The screens that hug their content size the compact detent: home,
             // and the QR screens shown from it. The grid fills `.large`; the
             // wallet screen stretches to whatever it is given and keeps home's.
-            guard height > 0 else { return }
+            // Only the screen on show counts: one fading out still reports.
+            guard let height = heights[screen.tag], height > 0 else { return }
             if screen == .home {
                 if height != homeHeight { homeHeight = height }
             } else if isCompactQRScreen {
                 if height != qrHeight { qrHeight = height }
             }
         }
-        .presentationDetents([compactDetent, .large], selection: $detent)
+        .presentationDetents(detents, selection: $detent)
         .presentationDragIndicator(.hidden)
         .onChange(of: detent) { newDetent in
             if newDetent != detentTarget { detent = detentTarget }
         }
-        // the set changed under the selection
-        .onChange(of: homeHeight) { _ in detent = detentTarget }
-        .onChange(of: qrHeight) { _ in detent = detentTarget }
+        // a new height: make it a detent, then move the sheet to it
+        .onChange(of: homeHeight) { _ in settle() }
+        .onChange(of: qrHeight) { _ in settle() }
+        .onChange(of: windowBottomInset) { _ in settle() }
+        .background(WindowBottomInsetReader { inset in
+            if inset != windowBottomInset { windowBottomInset = inset }
+        })
         .ignoresSafeArea()
         .onAppear {
             loader.load() // lazily, on open; publishes the local list synchronously
@@ -142,8 +171,66 @@ public struct WalletPickerSheet: View {
     /// half-screen `.medium` clipped the wallets row the moment the Gram Wallet
     /// button joined the home screen.
     private var compactDetent: PresentationDetent {
-        let height = isCompactQRScreen && qrHeight > 0 ? qrHeight : homeHeight
+        let height = compactDetentHeight
         return height > 0 ? .height(height) : .medium
+    }
+
+    private var compactDetentHeight: CGFloat {
+        isCompactQRScreen && qrDetentHeight > 0 ? qrDetentHeight : homeHeight
+    }
+
+    /// The detent height that makes the sheet exactly as tall as a QR screen:
+    /// its measured height less what the system adds below the detent. The QR
+    /// screens end with their buttons, so the sheet hugs them as upstream's
+    /// does. (The home height goes to its detent as measured, as before.)
+    private var qrDetentHeight: CGFloat {
+        qrHeight > 0 ? max(qrHeight - windowBottomInset, 1) : 0
+    }
+
+    /// The sheet's detents: the home and QR heights, so either is there before
+    /// a screen change selects it, the height the sheet last left, and `.large`.
+    private var detents: Set<PresentationDetent> {
+        let heights = compactHeights.union([homeHeight, qrDetentHeight].filter { $0 > 0 })
+        return Set(heights.map { PresentationDetent.height($0) }).union([compactDetent, .large])
+    }
+
+    /// Called an update after a height was measured, when it is already a
+    /// detent: keeps the detent the sheet rests at next to it, and moves the
+    /// sheet to where the screen on show belongs.
+    private func settle() {
+        let height = compactDetentHeight
+        guard height > 0 else { return }
+        compactHeights = compactHeights.filter { PresentationDetent.height($0) == detent }.union([height])
+        detent = detentTarget
+    }
+
+    /// The screen on show: its header (but for the close button), its content,
+    /// and its footer at the bottom. The three measured heights add up to what
+    /// the compact detent should be when the screen hugs its content.
+    private var screenLayout: some View {
+        let tag = screen.tag
+        return VStack(spacing: 0) {
+            header
+                .measureHeight(of: tag)
+            Group {
+                switch screen {
+                case .home:
+                    if loader.wallets.isEmpty { emptyStateView } else { homeView }
+                case .allWallets:
+                    gridView
+                case .wallet(let wallet, let fromAll):
+                    walletScreen(wallet, fromAll: fromAll)
+                case .qr(let wallet, _):
+                    qrScreen(wallet)
+                case .homeQR:
+                    universalQRScreen
+                }
+            }
+            .measureHeight(of: tag)
+            Spacer(minLength: 0)
+            footer
+                .measureHeight(of: tag)
+        }
     }
 
     /// A QR screen shown in the compact detent (not one reached from All Wallets).
@@ -203,8 +290,8 @@ public struct WalletPickerSheet: View {
                     Text(headerTitle)
                         .font(.title3.weight(.bold))
                         .lineLimit(1)
-                        .padding(.horizontal, 56) // keep clear of the side circle buttons
-                        .frame(minHeight: 32) // centred on the circle buttons
+                        .padding(.horizontal, 52) // 8pt clear of the side circle buttons
+                        .frame(minHeight: Self.headerButtonSize) // centred on the circle buttons
                 }
                 if showsDiamond {
                     // Between the circle buttons, its top level with theirs
@@ -221,7 +308,6 @@ public struct WalletPickerSheet: View {
                         headerIconButton("chevron.left") { goBack() }
                     }
                     Spacer()
-                    headerIconButton("xmark") { dismiss() }
                 }
             }
             if screen == .home {
@@ -242,16 +328,21 @@ public struct WalletPickerSheet: View {
         screen == .home && !loader.wallets.isEmpty && layout.primaryWallet != nil
     }
 
-    /// Header circle button (original's style): an icon on a gray circle.
+    /// The side of the header's circle buttons (upstream `sheetIconButton`).
+    private static let headerButtonSize: CGFloat = 44
+
+    /// Header circle button, sized as upstream's `IconButtonStyled` on the
+    /// phone sheet: a 22pt glyph on a 44pt circle — Liquid Glass on 26+,
+    /// upstream's chip below.
     private func headerIconButton(_ systemName: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.body.weight(.regular))
-                .foregroundStyle(.secondary)
-                .frame(width: 32, height: 32)
-                .tcCircleGlassBackground()
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: Self.headerButtonSize, height: Self.headerButtonSize)
+                .tcHeaderCircleBackground()
         }
-        .buttonStyle(.plain)
+        .tcPressScale(PressScale.headerButton)
     }
 
     /// Back: from the wallet/QR screen — cancel the connection attempt and return whence we came.
@@ -293,10 +384,13 @@ public struct WalletPickerSheet: View {
                             .accessibilityHidden(true)
                         Text("Connect Telegram").font(.headline)
                     }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity, minHeight: Self.connectButtonMinHeight)
-                    .padding(.horizontal, 8)
+                    .tcProminentPillBackground()
+                    .overlay { ShineOverlay(schedule: .connectButton).clipShape(Capsule()) }
                 }
-                .tcProminentButtonStyle(shape: .capsule)
+                .tcPressScale(PressScale.fullWidthButton)
             }
             if let gram = layout.secondaryWallet {
                 Button { select(gram) } label: {
@@ -305,11 +399,23 @@ public struct WalletPickerSheet: View {
                         Text(gram.displayName).font(.headline)
                     }
                     .foregroundStyle(.primary)
+                    .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity, minHeight: Self.connectButtonMinHeight)
-                    .padding(.horizontal, 8)
+                    .background {
+                        // Upstream `GramWalletButtonStyled`: no fill at all when the
+                        // registry's `ui.isButtonTransparent` asks for it, and then no shine.
+                        if WalletPickerHomeLayout.secondaryButtonShines(gram) {
+                            Color.clear
+                                .tcSecondaryPillBackground()
+                                .overlay {
+                                    ShineOverlay(schedule: .connectButton,
+                                                 opacity: WalletPickerHomeLayout.secondaryButtonShineOpacity)
+                                        .clipShape(Capsule())
+                                }
+                        }
+                    }
                 }
-                .tcPromotedWalletButtonStyle(transparent: gram.ui?.isButtonTransparent == true,
-                                             shape: .capsule)
+                .tcPressScale(PressScale.fullWidthButton)
             }
             if layout.isRowFoldable {
                 otherWalletsToggle(layout.toggleWallets)
@@ -321,39 +427,72 @@ public struct WalletPickerSheet: View {
             }
             if !layout.isRowFoldable || isRowUnfolded {
                 walletsRow(layout)
+                    .transition(reduceMotion ? .identity : PickerMotion.foldingRow)
             }
         }
         .padding(.horizontal, 24)
         .padding(.top, 24)
+        // Its ideal height whatever the sheet offers: measured in a sheet still
+        // too short for an unfolding row, a squeezed layout would report less
+        // than it needs and the sheet would reach its height in several steps.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The full-width buttons' minimum label height. The button styles pad the
-    /// label by about 5pt above and below on iOS 26, so the buttons come out at
-    /// upstream `ConnectButtonStyled`'s `min-height: 54px`. A minimum, so
-    /// enlarged text can still grow them.
-    private static let connectButtonMinHeight: CGFloat = 44
+    /// The full-width buttons' minimum height (upstream `ConnectButtonStyled`'s
+    /// `min-height: 54px`). A minimum, so enlarged text can still grow them.
+    private static let connectButtonMinHeight: CGFloat = 54
 
     /// Compact mode's "Other wallets" toggle (upstream `OtherWalletsToggleStyled`):
     /// folded, a stack of the row's first icons, the label and a chevron down;
-    /// unfolded, the icons step aside and the chevron points up. The sheet's
-    /// height follows the row through the measured home height.
+    /// unfolded, the icons fold away and fade and the chevron turns over, all
+    /// with the row coming in under it. The sheet's height follows the row
+    /// through the measured home height. With Reduce Motion nothing here moves:
+    /// the row and the toggle change at once, as upstream's do.
     private func otherWalletsToggle(_ thumbnails: [WalletsListEntry]) -> some View {
         Button { isRowUnfolded.toggle() } label: {
-            HStack(spacing: 6) {
-                if !isRowUnfolded && !thumbnails.isEmpty {
+            HStack(spacing: 0) {
+                if !thumbnails.isEmpty {
                     toggleThumbnailStack(thumbnails)
+                        .padding(.trailing, 6)
+                        // the fade is quicker than the folding
+                        .opacity(isRowUnfolded ? 0 : 1)
+                        .animation(reduceMotion ? nil : TimingCurve.standard.animation(
+                            duration: PickerMotion.toggleIconsFadeDuration), value: isRowUnfolded)
+                        .frame(width: isRowUnfolded ? 0 : Self.toggleStackWidth(thumbnails.count) + 6,
+                               alignment: .leading)
+                        .clipped()
+                        .animation(reduceMotion ? nil : PickerMotion.resize, value: isRowUnfolded)
                 }
                 Text("Other wallets")
                     .font(.subheadline.weight(.medium))
-                Image(systemName: isRowUnfolded ? "chevron.up" : "chevron.down")
+                Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
+                    .rotationEffect(.degrees(isRowUnfolded ? 180 : 0))
+                    .animation(reduceMotion ? nil : PickerMotion.resize, value: isRowUnfolded)
+                    .padding(.leading, 6)
             }
             .foregroundStyle(.primary)
-            .frame(minHeight: 32)
-            .padding(.horizontal, 4)
+            .padding(.leading, 18)
+            .padding(.trailing, 16)
+            .frame(minHeight: 44)
+            .tcSecondaryPillBackground()
         }
-        .tcSecondaryButtonStyle()
+        .tcPressScale(PressScale.none)
         .accessibilityValue(isRowUnfolded ? "Expanded" : "Collapsed")
+    }
+
+    /// The width of the toggle's icon stack: the first icon with its ring, and
+    /// each next one showing 10pt less than its own ringed width.
+    private static func toggleStackWidth(_ count: Int) -> CGFloat {
+        // Spelled out with types: Swift 6.2 gives up type-checking the
+        // one-expression form.
+        var width: CGFloat = 0
+        for index in 0..<count {
+            let ringed = CGFloat(20 - 2 * index) + 4
+            let overlap: CGFloat = index == 0 ? 0 : 10
+            width += ringed - overlap
+        }
+        return width
     }
 
     /// The first icon in front, the next ones tucked behind it in row order,
@@ -379,7 +518,7 @@ public struct WalletPickerSheet: View {
         if layout.showsViewAllTile {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(layout.rowWallets) { wallet in
-                    walletCell(wallet, iconSize: 64)
+                    walletCell(wallet, iconSize: 64, effects: layout.rowIconEffects(for: wallet))
                     Spacer(minLength: 8)
                 }
                 viewAllTile(layout.collageWallets)
@@ -388,16 +527,21 @@ public struct WalletPickerSheet: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(layout.rowWallets) { wallet in
-                        walletCell(wallet, iconSize: 64).frame(maxWidth: .infinity)
+                        walletCell(wallet, iconSize: 64, effects: layout.rowIconEffects(for: wallet))
+                            .frame(maxWidth: .infinity)
                     }
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 16) {
                         ForEach(layout.rowWallets) { wallet in
-                            walletCell(wallet, iconSize: 64)
+                            walletCell(wallet, iconSize: 64, effects: layout.rowIconEffects(for: wallet))
                         }
                     }
+                    // Room inside the scrolling area for the glow under Gram
+                    // Wallet's icon, taken back out of the layout below.
+                    .padding(Self.glowReach)
                 }
+                .padding(-Self.glowReach)
             }
         }
     }
@@ -424,7 +568,7 @@ public struct WalletPickerSheet: View {
             }
             .frame(minHeight: 44)
         }
-        .buttonStyle(.plain)
+        .tcPressScale(PressScale.walletTile)
     }
 
     @ViewBuilder
@@ -443,7 +587,8 @@ public struct WalletPickerSheet: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84))], spacing: 16) {
                 ForEach(layout.gridWallets) { wallet in
                     // Upstream `WalletLabeledItem` draws Telegram's icon round.
-                    walletCell(wallet, iconSize: 64, round: isTelegram(wallet))
+                    walletCell(wallet, iconSize: 64, round: isTelegram(wallet),
+                               effects: layout.gridIconEffects(for: wallet))
                 }
             }
             .padding(16)
@@ -452,26 +597,50 @@ public struct WalletPickerSheet: View {
 
     // MARK: - shared wallet cell
 
-    private func walletCell(_ wallet: WalletsListEntry, iconSize: CGFloat, round: Bool = false) -> some View {
+    private func walletCell(_ wallet: WalletsListEntry, iconSize: CGFloat, round: Bool = false,
+                            effects: WalletPickerHomeLayout.IconEffects = .init()) -> some View {
         Button { select(wallet) } label: {
             VStack(spacing: 4) {
                 walletIcon(wallet, size: iconSize, round: round)
+                    .overlay {
+                        if effects.shines {
+                            ShineOverlay(schedule: .walletIcon)
+                                .clipShape(iconShape(size: iconSize, round: round))
+                        }
+                    }
+                    .background {
+                        if effects.glows { iconGlow(size: iconSize, round: round) }
+                    }
                 Text(wallet.displayName).font(.caption).lineLimit(1)
             }
             .frame(minHeight: 44)
         }
-        .buttonStyle(.plain)
+        .tcPressScale(PressScale.walletTile)
+    }
+
+    /// How far the glow reaches beyond the icon: its 2pt spread and 20pt blur.
+    private static let glowReach: CGFloat = 22
+
+    /// Upstream's glow under the icon of the wallet the lists lead with:
+    /// `box-shadow: 0 0 20px 2px` of the connect blue, stronger in the dark
+    /// theme. Behind the icon, so it adds nothing to the tile's size.
+    private func iconGlow(size: CGFloat, round: Bool) -> some View {
+        iconShape(size: size, round: round)
+            .fill(Color.tcConnectBlue(colorScheme).opacity(colorScheme == .dark ? 0.45 : 0.35))
+            .padding(-2)
+            .blur(radius: 10)
+            .allowsHitTesting(false)
+    }
+
+    private func iconShape(size: CGFloat, round: Bool) -> AnyShape {
+        round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: (size * 0.24).rounded()))
     }
 
     /// A wallet's icon: a rounded square, or a circle where upstream draws it round.
-    @ViewBuilder
     private func walletIcon(_ wallet: WalletsListEntry, size: CGFloat, round: Bool = false) -> some View {
-        let image = walletImage(wallet).frame(width: size, height: size)
-        if round {
-            image.clipShape(Circle())
-        } else {
-            image.clipShape(RoundedRectangle(cornerRadius: (size * 0.24).rounded()))
-        }
+        walletImage(wallet)
+            .frame(width: size, height: size)
+            .clipShape(iconShape(size: size, round: round))
     }
 
     /// The icon's image, unclipped, with a spinner while it loads.
@@ -530,15 +699,15 @@ public struct WalletPickerSheet: View {
             HStack(spacing: 12) {
                 Button { select(wallet) } label: {
                     Label("Retry", systemImage: "arrow.clockwise")
-                        .foregroundStyle(.primary)
+                        .tcSmallPill()
                 }
-                .tcSecondaryButtonStyle()
+                .tcPressScale(PressScale.smallButton)
                 if tonConnect.connectLink != nil {
                     Button { show(.qr(wallet, fromAll: fromAll)) } label: {
                         Label("Show QR Code", systemImage: "qrcode")
-                            .foregroundStyle(.primary)
+                            .tcSmallPill()
                     }
-                    .tcSecondaryButtonStyle()
+                    .tcPressScale(PressScale.smallButton)
                 }
             }
             Spacer()
@@ -576,26 +745,33 @@ public struct WalletPickerSheet: View {
     /// Both QR screens, top to bottom as upstream 6.0.0: the title (in the
     /// header), the code, what to do with it, then Open Link and Copy Link.
     private var universalQRScreen: some View {
-        qrLayout(caption: "Scan with your mobile wallet") {
-            // Upstream `QrDiamond`: the diamond over a cleared middle of the
-            // code, its 75pt box larger than the 60pt cleared square. White on
-            // the white card, the square clears the modules without showing.
+        qrLayout(caption: "Scan with your mobile\u{00A0}wallet") {
+            // Upstream `QrDiamond`: the diamond over the cleared middle of the
+            // code, its 75pt box larger than the 60pt logo area.
             DiamondView(size: 75)
-                .background(Color.white.frame(width: 60, height: 60))
         }
     }
 
     private func qrScreen(_ wallet: WalletsListEntry) -> some View {
-        qrLayout(caption: "Scan the QR code with your phone’s or \(wallet.displayName)’s camera") {
-            walletIcon(wallet, size: 52)
-                .padding(4)
-                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+        qrLayout(caption: "Scan the\u{00A0}QR code with your phone’s\u{00A0}or\u{00A0}\(wallet.displayName)’s camera") {
+            // Upstream `ImageStyled` in its `ImageBackground`: a 48pt picture
+            // of radius 12 in the 60pt logo area cleared for it.
+            walletImage(wallet)
+                .frame(width: 48, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .frame(width: 60, height: 60)
         }
     }
 
-    /// Every part has a definite height (the card is a square of the sheet's
-    /// width, the caption wraps at its ideal height), so the measured height is
-    /// what the screen needs whatever detent it is first laid out in.
+    /// Upstream's `mobile-universal-qr` and `mobile-connection-qr` on the phone
+    /// sheet, which share one layout: the code's card 25pt under the header's
+    /// buttons (the title's 36pt bottom margin, less the 11pt the buttons
+    /// reach below the title), the caption 14pt under the card, the buttons
+    /// 32pt under the caption. Every part has a definite height (the card is
+    /// a square, the caption wraps at its ideal height), so the measured
+    /// height is what the screen needs whatever detent it is first laid out in.
+    // The captions carry non-breaking spaces where upstream's en.json has them,
+    // so they wrap as upstream's do ("phone’s or <wallet>’s" stays together).
     private func qrLayout(caption: String, @ViewBuilder logo: () -> some View) -> some View {
         VStack(spacing: 0) {
             qrCard(overlay: logo)
@@ -608,30 +784,32 @@ public struct WalletPickerSheet: View {
             qrLinkButtons
                 .padding(.top, 32)
         }
-        .padding(.top, 20)
-        .padding(.bottom, 16)
+        .padding(.top, 25)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The side of the QR card: the sheet's width less the 24pt margins.
+    /// The side of the QR card (upstream `qrSheetBoxSize`): 272pt, centred, or
+    /// the sheet's width less 20pt margins where that is narrower.
     private var qrCardSide: CGFloat {
-        max(sheetMetrics.width - 2 * 24, 0)
+        min(272, max(sheetMetrics.width - 2 * 20, 0))
     }
 
-    /// A white near-full-width QR card; the overlay is a centered logo
-    /// (a QR with correctionLevel H survives its center being covered).
+    /// The white card of the code (upstream `QrCodeBackground`: 16pt of white
+    /// around the code, corners of radius 28); the overlay is a logo centred
+    /// over the blank the code leaves for its 60pt area (upstream
+    /// `imgSizeDefault`), with no backdrop of its own.
     private func qrCard(@ViewBuilder overlay: () -> some View) -> some View {
         ZStack {
             if let link = tonConnect.connectLink {
-                QRCodeView(url: link)
+                QRCodeView(url: link, logoSide: 60)
             } else {
                 TCSpinner(size: 32)
             }
             overlay()
         }
-        .padding(20)
+        .padding(16)
         .frame(width: qrCardSide, height: qrCardSide)
-        .background(.white, in: RoundedRectangle(cornerRadius: 24))
+        .background(.white, in: RoundedRectangle(cornerRadius: 28))
     }
 
     /// Open Link and Copy Link (upstream `ButtonsWrapper`), both on the link the
@@ -640,23 +818,28 @@ public struct WalletPickerSheet: View {
         let link = tonConnect.connectLink
         return HStack(spacing: 10) {
             Button { if let link { openConnectLink(link) } } label: {
-                Text("Open Link")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .frame(maxWidth: .infinity)
+                qrLinkLabel("Open Link")
             }
-            .tcSecondaryButtonStyle()
+            .tcPressScale(PressScale.smallButton)
             Button { if let link { copyConnectLink(link) } } label: {
-                Text(isLinkCopied ? "Copied" : "Copy Link")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .frame(maxWidth: .infinity)
+                qrLinkLabel(isLinkCopied ? "Copied" : "Copy Link")
             }
-            .tcSecondaryButtonStyle()
+            .tcPressScale(PressScale.smallButton)
         }
-        .controlSize(.large)
         .disabled(link == nil)
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 20)
+    }
+
+    /// Upstream `ActionButton`: a secondary button, the half-white chip, at
+    /// least 52pt tall and as wide as its half of the row.
+    private func qrLinkLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.callout.weight(.medium))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .tcSecondaryPillBackground()
     }
 
     /// Opens the link the QR shows in this attempt, with the return strategy
@@ -685,18 +868,24 @@ public struct WalletPickerSheet: View {
         }
     }
 
-    // MARK: - footer: the wallet row with Get on the wallet/QR screen, otherwise a bottom inset
+    // MARK: - footer: the wallet's banner with Get on the wallet screen, otherwise a bottom inset
 
     @ViewBuilder
     private var footer: some View {
         switch screen {
-        case .wallet(let wallet, _), .qr(let wallet, _):
-            VStack(spacing: 0) {
-                Divider()
-                walletFooter(wallet)
-            }
-            .padding(.bottom, 16)
-            .background(footerBackground)
+        case .wallet(let wallet, _):
+            // Upstream `FooterStyled`: a chip of its own, 16pt in from the sheet's
+            // sides and 24pt above its bottom edge — the sheet's round corners
+            // make an even 16pt look smaller there than at the sides.
+            walletFooter(wallet)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+        case .qr, .homeQR:
+            // Upstream's QR screens end with their buttons — the wallet's
+            // banner is on the wallet screen only — 24pt above the sheet's
+            // bottom edge (`ButtonsWrapper`'s 8pt and the sheet's own 16pt).
+            Color.clear
+                .frame(height: sheetMetrics.bottomSafeArea + 24)
         default:
             // The sheet ignores the safe area, so a screen with no footer keeps
             // its content clear of the bottom edge and the home indicator here.
@@ -705,27 +894,44 @@ public struct WalletPickerSheet: View {
         }
     }
 
-    private var footerBackground: Color {
-        #if canImport(UIKit)
-        Color(uiColor: .systemGray5)
-        #else
-        Color(nsColor: .windowBackgroundColor)
-        #endif
-    }
-
     private func walletFooter(_ wallet: WalletsListEntry) -> some View {
         HStack(spacing: 12) {
-            walletIcon(wallet, size: 36)
+            walletImage(wallet)
+                .frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 11))
             Text(wallet.displayName).font(.body.weight(.semibold))
-            Spacer()
+            Spacer(minLength: 0)
             if let about = wallet.aboutURL {
-                Link("Get", destination: about)
-                    .font(.callout.weight(.bold))
+                Button { openURL(about) } label: {
+                    Text("Get").tcSmallPill()
+                }
+                .tcPressScale(PressScale.smallButton)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 12))
+        .tcChipBackground(in: RoundedRectangle(cornerRadius: 20))
     }
+}
+
+/// Upstream's small default button (`ButtonStyled`: Retry, Show QR Code, Get):
+/// the connect blue, label and icon alike, on a tint of the same blue; 9pt
+/// above and below the label, 16pt at its sides.
+private struct SmallPill: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let blue = Color.tcConnectBlue(colorScheme)
+        content
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(blue)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .background(blue.opacity(0.14), in: Capsule())
+    }
+}
+
+private extension View {
+    func tcSmallPill() -> some View { modifier(SmallPill()) }
 }
 
 /// The sheet's width and how much of its bottom the safe area covers (the home
@@ -748,17 +954,69 @@ private struct SheetMetricsKey: PreferenceKey {
     }
 }
 
-/// Sum of the measured heights of the sheet's three bands (header, screen,
-/// footer) — what the compact detent should be when the screen hugs its content.
+/// For each screen, by its tag, the sum of the measured heights of its three
+/// bands (header, content, footer) — what the compact detent should be when
+/// that screen hugs its content. Keyed by screen because two are laid out
+/// while one fades into the other, and a plain sum would add them together.
+/// Subtrees that report nothing contribute an empty dictionary, which changes
+/// no sum.
 private struct ContentHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value += nextValue() }
+    static let defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: +)
+    }
 }
 
 private extension View {
-    func measureHeight() -> some View {
+    func measureHeight(of screenTag: String) -> some View {
         background(GeometryReader { proxy in
-            Color.clear.preference(key: ContentHeightKey.self, value: proxy.size.height)
+            Color.clear.preference(key: ContentHeightKey.self, value: [screenTag: proxy.size.height])
         })
     }
 }
+
+#if canImport(UIKit)
+/// Reports the bottom safe-area inset of the window the view is in.
+private struct WindowBottomInsetReader: UIViewRepresentable {
+    var onChange: (CGFloat) -> Void
+
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.isUserInteractionEnabled = false
+        probe.onChange = onChange
+        return probe
+    }
+
+    func updateUIView(_ probe: Probe, context: Context) {
+        probe.onChange = onChange
+    }
+
+    final class Probe: UIView {
+        var onChange: ((CGFloat) -> Void)?
+        private var reported: CGFloat?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
+        }
+
+        private func report() {
+            guard let inset = window?.safeAreaInsets.bottom, inset != reported else { return }
+            reported = inset
+            // Not during the layout pass that brought us here.
+            DispatchQueue.main.async { [weak self] in self?.onChange?(inset) }
+        }
+    }
+}
+#else
+/// Without UIKit there is no such inset to report.
+private struct WindowBottomInsetReader: View {
+    var onChange: (CGFloat) -> Void
+    var body: some View { Color.clear }
+}
+#endif

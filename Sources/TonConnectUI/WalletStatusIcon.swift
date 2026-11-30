@@ -4,10 +4,7 @@ import SwiftUI
 /// `components/wallet-status-icon`, 6.0.0): the icon in a ring of its own
 /// shape, kept the same distance from it on every side. With an error the ring
 /// turns the error colour and a badge sits in a hole cut out of the icon's
-/// corner.
-///
-/// Still for now: upstream runs a lit segment round the ring while waiting;
-/// that motion is left to a later step, so the waiting ring is its track only.
+/// corner. While waiting, a lit quarter of the ring runs round it.
 struct WalletStatusIcon<Icon: View>: View {
     enum Status { case waiting, error }
 
@@ -62,13 +59,18 @@ struct WalletStatusIcon<Icon: View>: View {
     }
 
     private var ring: some View {
-        RoundedRectangle(cornerRadius: ringRadius, style: .circular)
-            .stroke(status == .error ? Self.errorColor.opacity(0.75) : connectBlue.opacity(0.16),
-                    lineWidth: Self.ringStroke)
-            .frame(width: Self.ringSize, height: Self.ringSize)
-            .shadow(color: status == .waiting ? connectBlue.opacity(0.45) : .clear, radius: 3)
-            .frame(width: Self.boxSize, height: Self.boxSize)
-            .mask(cutOut(center: Self.badgeCenter, side: Self.boxSize))
+        let shape = RoundedRectangle(cornerRadius: ringRadius, style: .circular)
+        return ZStack {
+            shape.stroke(status == .error ? Self.errorColor.opacity(0.75) : connectBlue.opacity(0.16),
+                         lineWidth: Self.ringStroke)
+            if status == .waiting {
+                RunningRingSegment(shape: shape, color: connectBlue, lineWidth: Self.ringStroke)
+            }
+        }
+        .frame(width: Self.ringSize, height: Self.ringSize)
+        .shadow(color: status == .waiting ? connectBlue.opacity(0.45) : .clear, radius: 3)
+        .frame(width: Self.boxSize, height: Self.boxSize)
+        .mask(cutOut(center: Self.badgeCenter, side: Self.boxSize))
     }
 
     /// Opaque everywhere but, with an error, a hole round the badge.
@@ -89,12 +91,7 @@ struct WalletStatusIcon<Icon: View>: View {
         }
     }
 
-    /// Upstream's `connectButton.background`, light and dark.
-    private var connectBlue: Color {
-        colorScheme == .dark
-            ? Color(red: 0x1E / 255, green: 0xAE / 255, blue: 0xFB / 255)
-            : Color(red: 0x00 / 255, green: 0x98 / 255, blue: 0xEA / 255)
-    }
+    private var connectBlue: Color { .tcConnectBlue(colorScheme) }
 
     /// Upstream's `icon.error`, the same in both themes.
     private static var errorColor: Color { Color(red: 0xF5 / 255, green: 0xA7 / 255, blue: 0x3B / 255) }
@@ -119,5 +116,63 @@ private struct ErrorBadge: View {
             .stroke(.white, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
         }
         .frame(width: 24, height: 24)
+    }
+}
+
+/// The lit part of the waiting ring (upstream's `segment`): a stretch of the
+/// ring's outline with round ends, running round it for as long as it is shown.
+/// One lap takes 1.4s, linear; with Reduce Motion it slows to 4s, as upstream's
+/// does, rather than stopping.
+private struct RunningRingSegment<Outline: Shape>: View {
+    var shape: Outline
+    var color: Color
+    var lineWidth: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Lap(shape: shape, color: color, lineWidth: lineWidth,
+            duration: PickerMotion.ringLapDuration(reduceMotion: reduceMotion))
+            .id(reduceMotion) // a changed lap time starts a fresh run
+    }
+
+    private struct Lap: View {
+        var shape: Outline
+        var color: Color
+        var lineWidth: CGFloat
+        var duration: TimeInterval
+        @State private var phase = 0.0
+
+        var body: some View {
+            RingSegment(outline: shape, phase: phase)
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .onAppear {
+                    withAnimation(.linear(duration: duration).repeatForever(autoreverses: false)) {
+                        phase = 1
+                    }
+                }
+        }
+    }
+}
+
+/// A stretch of a closed outline, ``PickerMotion/ringSegmentLength`` of its
+/// length, starting `phase` (0...1) of the way round. It carries on across the
+/// outline's starting point, so a lap has no seam.
+struct RingSegment<Outline: Shape>: Shape {
+    var outline: Outline
+    var phase: Double
+
+    var animatableData: Double {
+        get { phase }
+        set { phase = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let whole = outline.path(in: rect)
+        var path = Path()
+        for range in PickerMotion.ringSegmentRanges(phase: phase) {
+            path.addPath(whole.trimmedPath(from: range.lowerBound, to: range.upperBound))
+        }
+        return path
     }
 }
