@@ -59,9 +59,9 @@ private struct OperationSheet: View {
                 Spacer()
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
-                        .font(.body.weight(.regular))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 32, height: 32)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 44, height: 44)
                         .tcCircleGlassBackground()
                 }
                 .buttonStyle(.plain)
@@ -104,13 +104,15 @@ private struct OperationSheet: View {
                tonConnect.opensWalletAutomatically,
                let link = walletReturnLink {
                 Button { openWalletLink(link, fallback: openURL) } label: {
+                    // Upstream's light pill: accent text on a faint accent fill.
                     Text("Open wallet")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
                 }
-                .tcSecondaryButtonStyle()
+                .tcPressScale(PressScale.smallButton)
                 .padding(.bottom, 24)
             }
         }
@@ -162,8 +164,22 @@ private struct OperationSheet: View {
 
     private func pendingView(_ kind: OperationKind) -> some View {
         VStack(spacing: 0) {
-            TCSpinner(size: 44)
-                .padding(.bottom, 24)
+            // Upstream shows the connected wallet's icon in the ring the picker's
+            // wait screen has; the spinner stays for a wallet the list does not know.
+            if let wallet = connectedWallet {
+                WalletStatusIcon(status: .waiting,
+                                 round: wallet.appName == WalletPickerHomeLayout.telegramAppName) {
+                    AsyncImage(url: wallet.image) { image in
+                        image.resizable().aspectRatio(contentMode: .fit)
+                    } placeholder: {
+                        TCSpinner(size: 14)
+                    }
+                }
+                .padding(.bottom, 16)
+            } else {
+                TCSpinner(size: 44)
+                    .padding(.bottom, 24)
+            }
             Text(pendingTitle(kind))
                 .font(.title3.weight(.bold))
                 .multilineTextAlignment(.center)
@@ -184,9 +200,13 @@ private struct OperationSheet: View {
     /// The link that wakes the connected wallet for the pending request
     /// (the Telegram special case lives in WalletsListEntry.wakeLink).
     private var walletReturnLink: URL? {
+        connectedWallet?.wakeLink(returnStrategy: tonConnect.returnStrategy)
+    }
+
+    /// The connected wallet's entry in the wallets list, once the list is loaded.
+    private var connectedWallet: WalletsListEntry? {
         guard let name = tonConnect.connectedWalletName else { return nil }
-        return WalletsListEntry.matching(walletName: name, in: loader.wallets)?
-            .wakeLink(returnStrategy: tonConnect.returnStrategy)
+        return WalletsListEntry.matching(walletName: name, in: loader.wallets)
     }
 }
 

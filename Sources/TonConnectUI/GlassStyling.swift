@@ -27,6 +27,17 @@ extension View {
         }
     }
 
+    /// The picker's header circle buttons: interactive Liquid Glass on 26+,
+    /// upstream's chip below.
+    @ViewBuilder
+    func tcHeaderCircleBackground() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.glassEffect(.regular.interactive(), in: Circle())
+        } else {
+            self.tcChipBackground(in: Circle(), lightOpacity: 0.32)
+        }
+    }
+
     /// The operation modal's secondary buttons (Open wallet, Close): .glass on
     /// 26+, the gray bordered capsule below.
     @ViewBuilder

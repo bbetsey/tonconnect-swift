@@ -90,7 +90,13 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   the ring's lap takes 4 seconds, and the crossfade and the press feedback
   stay.
 - The picker's controls are drawn as upstream draws them. The round buttons in
-  the header are 44pt light chips with a soft shadow. Retry, Show QR Code and
+  the header are 44pt circles: Liquid Glass on iOS 26 and later, a light chip
+  with a soft shadow below. The close button of the operation sheet is the
+  same 44pt circle, where it was 32pt.
+- While an operation waits for the wallet, the sheet shows the connected
+  wallet's icon in the ring with the running segment, as upstream's does,
+  where it showed a spinner; the spinner remains for a wallet the list does
+  not know. "Open wallet" is a light accent pill. Retry, Show QR Code and
   "Get" are blue pills; Open Link, Copy Link, Gram Wallet's button and "Other
   wallets" are neutral pills. The wallet's name and "Get" sit in a card of
   their own above the sheet's bottom edge, and "Get" is a button, where it

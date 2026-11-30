@@ -331,15 +331,16 @@ public struct WalletPickerSheet: View {
     /// The side of the header's circle buttons (upstream `sheetIconButton`).
     private static let headerButtonSize: CGFloat = 44
 
-    /// Header circle button (upstream `IconButtonStyled` on the phone sheet):
-    /// a 22pt glyph on a 44pt chip.
+    /// Header circle button, sized as upstream's `IconButtonStyled` on the
+    /// phone sheet: a 22pt glyph on a 44pt circle — Liquid Glass on 26+,
+    /// upstream's chip below.
     private func headerIconButton(_ systemName: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(.primary)
                 .frame(width: Self.headerButtonSize, height: Self.headerButtonSize)
-                .tcChipBackground(in: Circle(), lightOpacity: 0.32)
+                .tcHeaderCircleBackground()
         }
         .tcPressScale(PressScale.headerButton)
     }
