@@ -170,6 +170,20 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   has its spinner turn into the badge the same way. With Reduce Motion on
   nothing travels, nothing is squeezed and there are no dots and no wave: the
   badge fades in at its place and the title changes.
+- The operation sheet's other outcomes follow the same scheme instead of
+  replacing the pending screen with a separate one: the pending texts are
+  drawn into the wallet's icon, the dots gather, and the icon rounds off into
+  a circle of the outcome's colour with its own glyph. What follows differs,
+  and the wave is kept for a success. Declined in the wallet: a grey circle
+  with a cross, the ring opens and dissolves, and the dots fall and fade
+  (it used to be an orange raised hand). A wallet error: a red circle with an
+  exclamation mark, a short red pulse that dies about a third of the sheet
+  away, and one damped sideways shake of the badge with the error haptic. A
+  lost connection: an orange circle with a no-connection glyph in a ring
+  broken into dashes (it used to be red); "Retry" plays the change backwards
+  into the pending screen rather than opening a new one. Every title, message,
+  button and haptic is as before. With Reduce Motion on the badge is replaced
+  in place and the text changes, with no dots, pulse or shake.
 
 ### Removed
 

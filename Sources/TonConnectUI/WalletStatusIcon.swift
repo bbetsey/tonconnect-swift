@@ -6,14 +6,18 @@ import SwiftUI
 /// turns the error colour and a badge sits in a hole cut out of the icon's
 /// corner. While waiting, a lit quarter of the ring runs round it.
 ///
-/// `success` is ours, not upstream's, for the operation sheet: the lit part
-/// closes into a whole green ring, the icon's own shape rounds off into a
-/// circle, a little smaller, and the picture dissolves into a green fill with
-/// a white checkmark (``SuccessMorph``). The ring becomes round with it. The
-/// view keeps its identity from `waiting` to `success`, so it is one icon
-/// changing, not two shapes cross-fading.
+/// The results are ours, not upstream's, for the operation sheet
+/// (``OperationOutcome``). For each of them the icon's own shape rounds off
+/// into a circle, a little smaller, and the picture dissolves into a fill
+/// with a white glyph (``SuccessMorph``); the ring becomes round with it.
+/// `success`: green with a checkmark, the lit part closing into a whole
+/// green ring. `declined`: grey with a cross, the ring opening and
+/// dissolving. `walletError`: red with an exclamation mark in a red ring.
+/// `networkProblem`: orange with a no-connection glyph, the ring broken into
+/// dashes. The view keeps its identity between `waiting` and a result, so it
+/// is one icon changing, forwards and (on a retry) backwards.
 struct WalletStatusIcon<Icon: View>: View {
-    enum Status { case waiting, error, success }
+    typealias Status = WalletStatusIconStatus
 
     var status: Status
     /// A round icon, such as Telegram's: the icon is cut to a circle and the ring is round.
@@ -23,16 +27,19 @@ struct WalletStatusIcon<Icon: View>: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private typealias Metrics = WalletStatusIconMetrics
-    private var isSuccess: Bool { status == .success }
+    private var isResult: Bool { status.isResult }
+    /// What the results' animations follow: it does not change between
+    /// upstream's own two states, which switch as they always did.
+    private var result: Status? { isResult ? status : nil }
 
     var body: some View {
         ZStack {
             ring
             icon()
                 .frame(width: Metrics.iconSize, height: Metrics.iconSize)
-                .overlay { successFill }
+                .overlay { resultFill }
                 .clipShape(iconShape)
-                .animation(SuccessMorph.ring, value: isSuccess)
+                .animation(SuccessMorph.ring, value: result)
                 .mask(cutOut(center: Metrics.badgeCenter - (Metrics.boxSize - Metrics.iconSize) / 2,
                              side: Metrics.iconSize))
                 // Upstream's mask clips the shadow too, so only the waiting icon casts one.
@@ -42,66 +49,128 @@ struct WalletStatusIcon<Icon: View>: View {
                     .position(x: Metrics.badgeCenter, y: Metrics.badgeCenter)
             }
         }
-        // The success disc and its ring are a little smaller than the icon was.
-        .scaleEffect(isSuccess ? Metrics.successScale : 1)
-        .animation(SuccessMorph.ring, value: isSuccess)
+        // A result's disc and its ring are a little smaller than the icon was.
+        .scaleEffect(isResult ? Metrics.successScale : 1)
+        .animation(SuccessMorph.ring, value: result)
         .frame(width: Metrics.boxSize, height: Metrics.boxSize)
         .accessibilityHidden(true)
     }
 
     /// The icon's outline: a rounded square, or a circle for a round icon and
-    /// for every success. One shape with a corner radius, so that the square
+    /// for every result. One shape with a corner radius, so that the square
     /// rounds off into the circle rather than giving way to it.
     private var iconShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Metrics.iconRadius(round: round || isSuccess), style: .circular)
+        RoundedRectangle(cornerRadius: Metrics.iconRadius(round: round || isResult), style: .circular)
     }
 
-    /// The green fill the picture dissolves into, and the checkmark on it.
-    private var successFill: some View {
+    /// The fill the picture dissolves into, and the result's glyph on it.
+    /// Each result has a fill and a glyph of its own, so that going back to
+    /// waiting fades this result's out rather than turning into another's.
+    private var resultFill: some View {
         ZStack {
-            Self.successColor
-                .opacity(isSuccess ? 1 : 0)
-                .animation(SuccessMorph.fill, value: isSuccess)
+            fill(for: .success)
+            fill(for: .declined)
+            fill(for: .walletError)
+            fill(for: .networkProblem)
             CheckmarkShape()
-                .trim(from: 0, to: isSuccess ? 1 : 0)
+                .trim(from: 0, to: status == .success ? 1 : 0)
                 .stroke(.white, style: StrokeStyle(lineWidth: Metrics.checkmarkStroke, lineCap: .round, lineJoin: .round))
                 .frame(width: Metrics.checkmarkSize.width, height: Metrics.checkmarkSize.height)
-                .animation(SuccessMorph.checkmark, value: isSuccess)
+                .animation(SuccessMorph.checkmark, value: result)
+            CrossShape()
+                .trim(from: 0, to: status == .declined ? 1 : 0)
+                .stroke(.white, style: StrokeStyle(lineWidth: Metrics.checkmarkStroke, lineCap: .round))
+                .frame(width: Metrics.crossSize, height: Metrics.crossSize)
+                .animation(SuccessMorph.checkmark, value: result)
+            symbol("exclamationmark", for: .walletError)
+            symbol("wifi.slash", for: .networkProblem)
         }
     }
 
+    private func fill(for result: Status) -> some View {
+        Self.color(for: result)
+            .opacity(status == result ? 1 : 0)
+            .animation(SuccessMorph.fill, value: self.result)
+    }
+
+    private func symbol(_ name: String, for result: Status) -> some View {
+        Image(systemName: name)
+            .font(.system(size: Metrics.symbolSize, weight: .bold))
+            .foregroundStyle(.white)
+            .scaleEffect(status == result ? 1 : 0.5)
+            .opacity(status == result ? 1 : 0)
+            .animation(SuccessMorph.checkmark, value: self.result)
+    }
+
     private var ring: some View {
-        let shape = RoundedRectangle(cornerRadius: Metrics.ringRadius(round: round || isSuccess), style: .circular)
+        let shape = RoundedRectangle(cornerRadius: Metrics.ringRadius(round: round || isResult), style: .circular)
+        let isBroken = status == .networkProblem
         return ZStack {
             shape.stroke(ringBaseColor, lineWidth: Metrics.ringStroke)
             if status != .error {
-                // Still the waiting ring's segment with a success: it grows
-                // until it is the whole ring, in the success colour.
-                RunningRingSegment(shape: shape, color: isSuccess ? Self.successColor : connectBlue,
-                                   lineWidth: Metrics.ringStroke,
-                                   length: isSuccess ? 1 : PickerMotion.ringSegmentLength)
+                // Still the waiting ring's segment with a result. Success and
+                // wallet error: it grows until it is the whole ring, in the
+                // result's colour. Declined and network problem: it shrinks
+                // to nothing, the ring opening.
+                RunningRingSegment(shape: shape, color: segmentColor, lineWidth: Metrics.ringStroke,
+                                   length: segmentLength)
+                    .opacity(segmentLength > 0 ? 1 : 0)
+                // A lost connection: the ring in dashes. Their gaps open from
+                // nothing and, on a retry, close again as the segment comes back.
+                BrokenRing(outline: shape, gap: isBroken ? Metrics.brokenRingGap : 0)
+                    .stroke(Self.color(for: .networkProblem), lineWidth: Metrics.ringStroke)
+                    .opacity(isBroken ? 1 : 0)
             }
         }
         .frame(width: Metrics.ringSize, height: Metrics.ringSize)
         .shadow(color: ringGlowColor, radius: 3)
-        .animation(SuccessMorph.ring, value: isSuccess)
+        .animation(SuccessMorph.ring, value: result)
         .frame(width: Metrics.boxSize, height: Metrics.boxSize)
         .mask(cutOut(center: Metrics.badgeCenter, side: Metrics.boxSize))
+    }
+
+    private var segmentLength: Double {
+        switch status {
+        case .waiting, .error: return PickerMotion.ringSegmentLength
+        case .success, .walletError: return 1
+        case .declined, .networkProblem: return 0
+        }
+    }
+
+    private var segmentColor: Color {
+        switch status {
+        case .waiting, .error: return connectBlue
+        case .success, .declined, .walletError, .networkProblem: return Self.color(for: status)
+        }
+    }
+
+    /// The fill, and the ring, of a result.
+    private static func color(for result: Status) -> Color {
+        switch result {
+        case .success: return successColor
+        case .declined: return Color(.systemGray)
+        case .walletError: return Color(.systemRed)
+        case .networkProblem: return Color(.systemOrange)
+        case .waiting, .error: return .clear
+        }
     }
 
     private var ringBaseColor: Color {
         switch status {
         case .waiting: return connectBlue.opacity(0.16)
         case .error: return Self.errorColor.opacity(0.75)
-        case .success: return Self.successColor.opacity(0.16)
+        case .success, .walletError: return Self.color(for: status).opacity(0.16)
+        // The ring dissolves, or is replaced by its dashes.
+        case .declined, .networkProblem: return .clear
         }
     }
 
     private var ringGlowColor: Color {
         switch status {
         case .waiting: return connectBlue.opacity(0.45)
-        case .error: return .clear
-        case .success: return Self.successColor.opacity(0.45)
+        case .error, .declined: return .clear
+        case .success, .walletError: return Self.color(for: status).opacity(0.45)
+        case .networkProblem: return Self.color(for: status).opacity(0.3)
         }
     }
 
@@ -131,6 +200,15 @@ struct WalletStatusIcon<Icon: View>: View {
     private static var successColor: Color { Color(.systemGreen) }
 }
 
+/// Where a request stands, for ``WalletStatusIcon``. Outside the generic view
+/// so that it can be named without the icon's type.
+enum WalletStatusIconStatus: Equatable {
+    case waiting, error, success, declined, walletError, networkProblem
+
+    /// One of the operation sheet's results, as opposed to upstream's two states.
+    var isResult: Bool { self != .waiting && self != .error }
+}
+
 /// The sizes of ``WalletStatusIcon``: upstream's `style.ts`, for its default
 /// `m` border radius. Outside the generic view so that the success wave, which
 /// starts on the ring, can ask for them.
@@ -152,6 +230,13 @@ enum WalletStatusIconMetrics {
     /// The success checkmark on the filled icon.
     static let checkmarkSize = CGSize(width: 30, height: 23)
     static let checkmarkStroke: CGFloat = 5
+    /// The declined cross, and the SF Symbols of the other results.
+    static let crossSize: CGFloat = 22
+    static let symbolSize: CGFloat = 28
+    /// A lost connection breaks the ring into this many dashes, with this
+    /// share of each dash's place left empty.
+    static let brokenRingDashes = 14
+    static let brokenRingGap: CGFloat = 0.45
 
     /// The icon's corner radius; half its side makes it a circle.
     static func iconRadius(round: Bool) -> CGFloat {
@@ -162,6 +247,56 @@ enum WalletStatusIconMetrics {
     /// ring's centre line, so the ring follows the icon round its corners too.
     static func ringRadius(round: Bool) -> CGFloat {
         round ? ringSize / 2 : iconRadius + ringGap + ringStroke / 2
+    }
+}
+
+/// Cross: two strokes, corner to corner — trim draws one and then the other.
+struct CrossShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        return path
+    }
+}
+
+/// A closed outline in dashes: ``WalletStatusIconMetrics/brokenRingDashes`` of
+/// them, each with `gap` (0...1) of its place left empty, half at each end.
+/// With no gap it is the whole outline, so the gaps can open and close.
+struct BrokenRing<Outline: Shape>: Shape {
+    var outline: Outline
+    var gap: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, Outline.AnimatableData> {
+        get { AnimatablePair(gap, outline.animatableData) }
+        set {
+            gap = newValue.first
+            outline.animatableData = newValue.second
+        }
+    }
+
+    /// The parts of the outline the dashes cover, as fractions of its length.
+    static func dashRanges(count: Int, gap: CGFloat) -> [ClosedRange<CGFloat>] {
+        guard count > 0 else { return [] }
+        let place = 1 / CGFloat(count)
+        let inset = place * min(max(gap, 0), 1) / 2
+        return (0..<count).map { index in
+            let start = CGFloat(index) * place
+            return (start + inset)...(start + place - inset)
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let whole = outline.path(in: rect)
+        guard gap > 0 else { return whole }
+        var path = Path()
+        let ranges = Self.dashRanges(count: WalletStatusIconMetrics.brokenRingDashes, gap: gap)
+        for range in ranges {
+            path.addPath(whole.trimmedPath(from: range.lowerBound, to: range.upperBound))
+        }
+        return path
     }
 }
 

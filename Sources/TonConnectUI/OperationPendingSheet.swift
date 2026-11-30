@@ -41,13 +41,15 @@ private extension OperationState {
         return false
     }
 
-    /// The operation while it is pending or has just succeeded: the two states
-    /// the sheet shows as one view.
-    var progress: (kind: OperationKind, isSuccess: Bool)? {
+    /// What the sheet shows for the operation: its kind while the state still
+    /// carries one, how it ended (`nil` while pending), and the message of a failure.
+    var presentation: (kind: OperationKind?, outcome: OperationOutcome?, message: String) {
         switch self {
-        case .pending(let kind): return (kind, false)
-        case .success(let kind): return (kind, true)
-        default: return nil
+        case .pending(let kind): return (kind, nil, "")
+        case .success(let kind): return (kind, .success, "")
+        case .walletDeclined: return (nil, .declined, "")
+        case .networkProblem(let message): return (nil, .networkProblem, message)
+        case .walletError(let message): return (nil, .walletError, message)
         }
     }
 }
@@ -68,48 +70,23 @@ private struct OperationSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
-                        .tcCircleGlassBackground()
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.top, 16)
-            .padding(.horizontal, 16)
-
             Spacer()
 
             Group {
-                if let progress = tonConnect.operation?.progress {
-                    // Pending and success are one view: on a success the
-                    // pending screen's own icon becomes the result's badge.
-                    OperationProgressView(kind: progress.kind, isSuccess: progress.isSuccess,
+                // Nothing in the brief moment of the dismiss animation.
+                if let shown = tonConnect.operation?.presentation {
+                    // Pending and every outcome are one view: the pending
+                    // screen's own icon becomes the result's badge, and on a
+                    // retry turns back into the icon.
+                    OperationProgressView(kind: shown.kind, outcome: shown.outcome, message: shown.message,
                                           wallet: connectedWallet,
-                                          walletName: tonConnect.connectedWalletName)
+                                          walletName: tonConnect.connectedWalletName,
+                                          onRetry: { tonConnect.retryLastOperation() },
+                                          onClose: { dismiss() })
                         // One layer, so the badge fades out whole when the sheet
                         // goes: faded separately, the green fill would let the
                         // wallet's picture show through it.
                         .compositingGroup()
-                } else {
-                    switch tonConnect.operation {
-                    case .walletDeclined:
-                        DeclinedResultView()
-                    case .networkProblem(let message):
-                        NetworkProblemResultView(
-                            message: message,
-                            onRetry: { tonConnect.retryLastOperation() },
-                            onClose: { dismiss() }
-                        )
-                    case .walletError(let message):
-                        WalletErrorResultView(message: message, onClose: { dismiss() })
-                    default:
-                        EmptyView() // the brief moment of the dismiss animation
-                    }
                 }
             }
             .transition(.asymmetric(
@@ -139,6 +116,20 @@ private struct OperationSheet: View {
                 .transition(SuccessMorph.openWalletButton(reduceMotion: reduceMotion))
             }
         }
+        // The close button lies over the corner and takes no room in the
+        // column, so the icon and its texts are centred in the whole sheet.
+        .overlay(alignment: .topTrailing) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(width: 44, height: 44)
+                    .tcCircleGlassBackground()
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 16)
+            .padding(.trailing, 16)
+        }
         // The success wave covers the whole sheet, safe area included, and
         // starts on the badge's ring wherever the layout puts it. The reader
         // is there while pending too: it notes where the icon waits, which is
@@ -150,6 +141,15 @@ private struct OperationSheet: View {
                     if case .success = tonConnect.operation, !reduceMotion, let origin, let center {
                         SuccessWaveView(center: center, waitingCenter: waitingBadgeCenter ?? center,
                                         startRadius: origin.startRadius)
+                    }
+                    // The other outcomes have their dots and, for a wallet
+                    // error, a pulse, but no wave.
+                    if let outcome = tonConnect.operation?.presentation.outcome, outcome != .success,
+                       !reduceMotion, let origin, let center {
+                        OutcomeEffectsView(outcome: outcome, center: center,
+                                           waitingCenter: waitingBadgeCenter ?? center,
+                                           startRadius: origin.startRadius)
+                            .id(outcome)
                     }
                     if case .pending = tonConnect.operation, !reduceMotion, let center {
                         SuccessWaveWarmUpView(center: center)
@@ -208,10 +208,11 @@ private struct OperationSheet: View {
         waitingBadgeCenter = center
     }
 
-    /// How a change of the operation moves the sheet's content: on a success
-    /// the icon travels to the badge's place, anything else settles on a spring.
+    /// How a change of the operation moves the sheet's content: the icon
+    /// travels to the badge's place on an outcome and back on a retry; the
+    /// sheet's leaving settles on a spring.
     private var operationAnimation: Animation? {
-        guard case .success = tonConnect.operation else {
+        guard tonConnect.operation != nil else {
             return .spring(response: 0.35, dampingFraction: 0.8)
         }
         return SuccessMorph.gather(reduceMotion: reduceMotion)
@@ -232,21 +233,31 @@ private struct OperationSheet: View {
 
 // MARK: - results (steps 3-4)
 
-/// The pending screen and the success it turns into, as one view: the wallet's
-/// icon in its waiting ring (or the spinner, for a wallet the list does not
-/// know) with the pending texts under it, and on a success the same icon as a
-/// green badge with the result's title. Timings are ``SuccessMorph``'s.
+/// The pending screen and every outcome it turns into, as one view: the
+/// wallet's icon in its waiting ring (or the spinner, for a wallet the list
+/// does not know) with the pending texts under it, and on an outcome the same
+/// icon as a round badge with the result's texts and buttons. A retry turns it
+/// back. Timings are ``SuccessMorph``'s and ``OutcomeMotion``'s.
 private struct OperationProgressView: View {
-    let kind: OperationKind
-    let isSuccess: Bool
+    /// `nil` once the operation has failed: the state no longer says what it was.
+    let kind: OperationKind?
+    /// How the operation ended; `nil` while it is pending.
+    let outcome: OperationOutcome?
+    /// What a failure says about itself; may be empty.
+    let message: String
     /// The connected wallet's entry in the wallets list, once the list knows it.
     let wallet: WalletsListEntry?
     let walletName: String?
+    let onRetry: () -> Void
+    let onClose: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The inhale and the exhale: squeezed on the way, swollen for a moment
-    /// as the wave leaves (``SuccessMorph/badgeScaleTarget(at:)``).
+    /// The inhale and the exhale: squeezed on the way, then swollen for a
+    /// moment on a success (``SuccessMorph/badgeScaleTarget(at:)``) or simply
+    /// let go on the other outcomes.
     @State private var badgeScale: CGFloat = 1
+    /// The wallet error's shudder, 0...1 (``OutcomeMotion/shakeOffset(progress:)``).
+    @State private var shake: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -254,54 +265,145 @@ private struct OperationProgressView: View {
             // icon once the wallets list loads keeps its own plain fade.
             ZStack { badge }
                 .scaleEffect(badgeScale)
+                .modifier(ShakeEffect(progress: shake))
                 .anchorPreference(key: SuccessWaveOriginKey.self, value: .center) { center in
                     SuccessWaveOrigin(center: center, startRadius: SuccessWave.startRadius)
                 }
                 .padding(.bottom, badgeGap)
-                // One view from pending to success, so the icon itself travels
-                // and changes. With Reduce Motion the result's badge is a new
-                // view instead: it fades in at its place and nothing travels.
-                .id(reduceMotion && isSuccess)
+                // One view from pending to an outcome and back, so the icon
+                // itself travels and changes. With Reduce Motion each state's
+                // badge is a new view instead: it fades in at its place and
+                // nothing travels.
+                .id(reduceMotion ? outcome : nil)
                 .transition(SuccessMorph.reducedBadge)
-            if isSuccess {
-                Text(kind == .sendTransaction ? "Transaction sent" : "Data signed")
-                    .font(.title3.weight(.bold))
-                    .transition(SuccessMorph.resultTitle(reduceMotion: reduceMotion))
-            } else {
-                VStack(spacing: 0) {
-                    Text(pendingTitle)
-                        .font(.title3.weight(.bold))
-                        .multilineTextAlignment(.center)
-                    Text("It will only take a moment.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 4)
-                }
-                .transition(SuccessMorph.pendingTexts(reduceMotion: reduceMotion))
-            }
+            texts
         }
         // The full width whatever the texts are: a text on its way out is
         // placed by this view's leading edge, and would slide sideways if the
         // view narrowed to the result's shorter title.
         .frame(maxWidth: .infinity)
-        .task(id: isSuccess) {
-            guard isSuccess else {
-                badgeScale = 1
+        .task(id: outcome) {
+            guard let outcome else {
+                // Pending, or pending again after a retry.
+                shake = 0
+                withAnimation(reduceMotion ? nil : SuccessMorph.inhale) { badgeScale = 1 }
                 return
             }
             let moves = !reduceMotion
             if moves {
                 withAnimation(SuccessMorph.inhale) { badgeScale = SuccessMorph.inhaleScale }
             }
-            // The haptic and the badge's push land with the wave leaving it.
+            // The haptic and what the badge does next land together, where
+            // the success's wave leaves.
             try? await Task.sleep(for: .seconds(SuccessMorph.hapticDelay(reduceMotion: reduceMotion)))
             guard !Task.isCancelled else { return }
-            notifyHaptic(.success)
+            notifyHaptic(Self.haptic(for: outcome))
             guard moves else { return }
-            withAnimation(SuccessMorph.exhaleRise) { badgeScale = SuccessMorph.exhaleScale }
-            try? await Task.sleep(for: .seconds(SuccessMorph.exhaleRiseDuration))
-            guard !Task.isCancelled else { return }
-            withAnimation(SuccessMorph.exhaleSettle) { badgeScale = 1 }
+            switch outcome {
+            case .success:
+                withAnimation(SuccessMorph.exhaleRise) { badgeScale = SuccessMorph.exhaleScale }
+                try? await Task.sleep(for: .seconds(SuccessMorph.exhaleRiseDuration))
+                guard !Task.isCancelled else { return }
+                withAnimation(SuccessMorph.exhaleSettle) { badgeScale = 1 }
+            case .declined:
+                withAnimation(OutcomeMotion.release) { badgeScale = 1 }
+            case .walletError:
+                withAnimation(OutcomeMotion.settle) { badgeScale = 1 }
+                shake = 0
+                withAnimation(.linear(duration: OutcomeMotion.shakeDuration)) { shake = 1 }
+            case .networkProblem:
+                withAnimation(OutcomeMotion.settle) { badgeScale = 1 }
+            }
+        }
+    }
+
+    private static func haptic(for outcome: OperationOutcome) -> HapticType {
+        switch outcome {
+        case .success: return .success
+        case .declined: return .warning
+        case .walletError, .networkProblem: return .error
+        }
+    }
+
+    @ViewBuilder
+    private var texts: some View {
+        switch outcome {
+        case nil:
+            VStack(spacing: 0) {
+                Text(pendingTitle)
+                    .font(.title3.weight(.bold))
+                    .multilineTextAlignment(.center)
+                Text("It will only take a moment.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+            }
+            .transition(SuccessMorph.pendingTexts(reduceMotion: reduceMotion))
+        case .success:
+            Text(kind == .signData ? "Data signed" : "Transaction sent")
+                .font(.title3.weight(.bold))
+                .transition(SuccessMorph.resultTitle(reduceMotion: reduceMotion))
+        case .declined:
+            // Neutral: the user changed their own mind.
+            Text("Declined in wallet")
+                .font(.title3.weight(.bold))
+                .transition(SuccessMorph.resultTitle(reduceMotion: reduceMotion, returnsUnderBadge: true))
+        case .networkProblem:
+            // The only outcome with a retry.
+            VStack(spacing: 0) {
+                Text("Connection lost")
+                    .font(.title3.weight(.bold))
+                failureMessage
+                HStack(spacing: 12) {
+                    Button("Close") { onClose() }
+                        .tcSecondaryButtonStyle()
+                    Button("Retry") { onRetry() }
+                        .tcProminentButtonStyle()
+                }
+                .padding(.top, Self.buttonsGap)
+            }
+            .transition(SuccessMorph.resultTitle(reduceMotion: reduceMotion, returnsUnderBadge: true))
+        case .walletError:
+            // The wallet got the request and refused to carry it out. The only
+            // button is Close: a retry would send the very same request into
+            // the very same refusal.
+            VStack(spacing: 0) {
+                Text("Wallet couldn't complete it")
+                    .font(.title3.weight(.bold))
+                    .multilineTextAlignment(.center)
+                failureMessage
+                Button("Close") { onClose() }
+                    .tcSecondaryButtonStyle()
+                    .padding(.top, Self.buttonsGap)
+            }
+            .transition(SuccessMorph.resultTitle(reduceMotion: reduceMotion, returnsUnderBadge: true))
+        }
+    }
+
+    /// A wallet may send an error with no message at all (ErrorBody.message is
+    /// optional on the wire) — an empty caption would just push the button down.
+    @ViewBuilder
+    private var failureMessage: some View {
+        if !message.isEmpty {
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .padding(.top, 4)
+                .padding(.horizontal, 32)
+        }
+    }
+
+    private static let buttonsGap: CGFloat = 16
+
+    private var status: WalletStatusIconStatus {
+        switch outcome {
+        case nil: return .waiting
+        case .success: return .success
+        case .declined: return .declined
+        case .walletError: return .walletError
+        case .networkProblem: return .networkProblem
         }
     }
 
@@ -310,7 +412,7 @@ private struct OperationProgressView: View {
         // Upstream shows the connected wallet's icon in the ring the picker's
         // wait screen has; the spinner stays for a wallet the list does not know.
         if let wallet {
-            WalletStatusIcon(status: isSuccess ? .success : .waiting, round: isRound) {
+            WalletStatusIcon(status: status, round: isRound) {
                 AsyncImage(url: wallet.image) { image in
                     image.resizable().aspectRatio(contentMode: .fit)
                 } placeholder: {
@@ -319,7 +421,7 @@ private struct OperationProgressView: View {
             }
             .transition(.opacity)
         } else {
-            SpinnerStatusBadge(isSuccess: isSuccess)
+            SpinnerStatusBadge(status: status)
                 .transition(.opacity)
         }
     }
@@ -330,8 +432,14 @@ private struct OperationProgressView: View {
         return wallet.appName == WalletPickerHomeLayout.telegramAppName
     }
 
+    /// A failure has a message and buttons under its title, so its badge
+    /// stands closer to them: the sheet is 360pt whatever it shows.
     private var badgeGap: CGFloat {
-        wallet == nil && !isSuccess ? 24 : 16
+        switch outcome {
+        case nil: return wallet == nil ? 24 : 16
+        case .success, .declined: return 16
+        case .walletError, .networkProblem: return 10
+        }
     }
 
     private var pendingTitle: String {
@@ -342,123 +450,25 @@ private struct OperationProgressView: View {
     }
 }
 
-/// The spinner of a wallet the list does not know, and the round success badge
-/// it becomes: the spinner fades as a ring of its size closes round it and
-/// grows into the badge, which fills green under a white checkmark.
+/// The spinner of a wallet the list does not know, and the round badge it
+/// becomes on an outcome: the spinner fades as a ring of its size closes round
+/// it and grows into the badge, which fills under its white glyph.
 private struct SpinnerStatusBadge: View {
-    var isSuccess: Bool
+    var status: WalletStatusIconStatus
 
     private static let spinnerSize: CGFloat = 44
 
     var body: some View {
-        let side = isSuccess ? WalletStatusIconMetrics.boxSize : Self.spinnerSize
+        let isResult = status.isResult
+        let side = isResult ? WalletStatusIconMetrics.boxSize : Self.spinnerSize
         ZStack {
             TCSpinner(size: Self.spinnerSize)
-                .opacity(isSuccess ? 0 : 1)
-            WalletStatusIcon(status: isSuccess ? .success : .waiting, round: true) { Color.clear }
-                .scaleEffect(isSuccess ? 1 : Self.spinnerSize / WalletStatusIconMetrics.boxSize)
-                .opacity(isSuccess ? 1 : 0)
+                .opacity(isResult ? 0 : 1)
+            WalletStatusIcon(status: status, round: true) { Color.clear }
+                .scaleEffect(isResult ? 1 : Self.spinnerSize / WalletStatusIconMetrics.boxSize)
+                .opacity(isResult ? 1 : 0)
         }
         .frame(width: side, height: side)
-    }
-}
-
-/// Declined: a palm with a soft spring — neutral tone, the user changed their own mind.
-private struct DeclinedResultView: View {
-    @State private var scale: CGFloat = 0.5
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Image(systemName: "hand.raised.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(Color(.systemOrange))
-                .scaleEffect(scale)
-                .padding(.bottom, 24)
-            Text("Declined in wallet")
-                .font(.title3.weight(.bold))
-        }
-        .onAppear {
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) { scale = 1 }
-            notifyHaptic(.warning)
-        }
-    }
-}
-
-/// Network: a red glyph + Retry (the only outcome with a retry).
-private struct NetworkProblemResultView: View {
-    let message: String
-    let onRetry: () -> Void
-    let onClose: () -> Void
-    @State private var scale: CGFloat = 0.5
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Image(systemName: "wifi.slash")
-                .font(.system(size: 52))
-                .foregroundStyle(Color(.systemRed))
-                .scaleEffect(scale)
-                .padding(.bottom, 24)
-            Text("Connection lost")
-                .font(.title3.weight(.bold))
-            Text(message)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .padding(.top, 4)
-                .padding(.horizontal, 32)
-            HStack(spacing: 12) {
-                Button("Close") { onClose() }
-                    .tcSecondaryButtonStyle()
-                Button("Retry") { onRetry() }
-                    .tcProminentButtonStyle()
-            }
-            .padding(.top, 20)
-        }
-        .onAppear {
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) { scale = 1 }
-            notifyHaptic(.error)
-        }
-    }
-}
-
-/// Wallet error: the wallet got the request and refused to carry it out. Red like
-/// a network problem, but the only button is Close — Retry would send the very
-/// same request into the very same refusal.
-private struct WalletErrorResultView: View {
-    let message: String
-    let onClose: () -> Void
-    @State private var scale: CGFloat = 0.5
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(Color(.systemRed))
-                .scaleEffect(scale)
-                .padding(.bottom, 24)
-            Text("Wallet couldn't complete it")
-                .font(.title3.weight(.bold))
-                .multilineTextAlignment(.center)
-            // A wallet may send an error with no message at all (ErrorBody.message
-            // is optional on the wire) — an empty caption would just push the button down.
-            if !message.isEmpty {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 4)
-                    .padding(.horizontal, 32)
-            }
-            Button("Close") { onClose() }
-                .tcSecondaryButtonStyle()
-                .padding(.top, 20)
-        }
-        .onAppear {
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.55)) { scale = 1 }
-            notifyHaptic(.error)
-        }
     }
 }
 

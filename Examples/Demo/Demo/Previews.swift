@@ -13,11 +13,28 @@ final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
 
     private let fakeConnectEvent: ConnectEvent
 
+    /// How the toy wallet answers an operation.
+    enum Outcome: String {
+        case success
+        /// The user said no in the wallet.
+        case declined
+        /// The wallet took the request and refused it.
+        case walletError
+        /// The first attempt loses the connection; a retry then succeeds, so
+        /// the sheet's Retry can be followed all the way.
+        case network
+    }
+
+    private let outcome: Outcome
+    private let attemptsLock = NSLock()
+    private var attempts = 0
+
     /// `walletAppName` is the name the "wallet" reports. The default is one the
     /// wallets list does not know, so the operation sheet shows its spinner; a
     /// registry `app_name` such as "tonkeeper" or "telegram" shows that
     /// wallet's icon instead.
-    init(autoConnected: Bool, walletAppName: String = "PreviewWallet") {
+    init(autoConnected: Bool, walletAppName: String = "PreviewWallet", outcome: Outcome = .success) {
+        self.outcome = outcome
         var c: AsyncStream<TonConnectEvent>.Continuation!
         events = AsyncStream { c = $0 }
         continuation = c
@@ -64,13 +81,35 @@ final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
     }
 
     func sendTransaction(_ payload: SendTransactionPayload) async throws -> WalletResponse {
-        try await Task.sleep(for: .seconds(1.2))        // long enough to see the pending sheet
-        return .success(result: "te6ccPreviewBoc", id: "1")
+        try await answer(success: "te6ccPreviewBoc", id: "1")
     }
 
     func signData(_ payload: SignDataPayload) async throws -> WalletResponse {
-        try await Task.sleep(for: .seconds(1.2))
-        return .success(result: "te6ccPreviewSignature", id: "2")
+        try await answer(success: "te6ccPreviewSignature", id: "2")
+    }
+
+    private func answer(success result: String, id: String) async throws -> WalletResponse {
+        try await Task.sleep(for: .seconds(1.2))        // long enough to see the pending sheet
+        switch outcome {
+        case .success:
+            return .success(result: result, id: id)
+        case .declined:
+            return .error(code: .userDeclined, message: "Declined in the preview wallet", id: id)
+        case .walletError:
+            return .error(code: .badRequest, message: "The preview wallet could not build this transaction.", id: id)
+        case .network:
+            guard nextAttempt() > 1 else {
+                throw TonConnectError.network(message: "The preview bridge dropped the connection. Check the network and try again.")
+            }
+            return .success(result: result, id: id)
+        }
+    }
+
+    private func nextAttempt() -> Int {
+        attemptsLock.lock()
+        defer { attemptsLock.unlock() }
+        attempts += 1
+        return attempts
     }
 
     func disconnect() async throws {
@@ -86,17 +125,23 @@ extension CompositionRoot {
     /// registry `app_name`) for the sheet with that wallet's icon; without it
     /// the sheet shows the spinner of a wallet the list does not know. The toy
     /// engine never reports a request as sent, so the sheet does not jump to the
-    /// wallet before the operation succeeds. Debug builds only.
+    /// wallet before the operation ends. `-previewOutcome declined`,
+    /// `walletError` or `network` makes the toy wallet answer that way instead
+    /// of succeeding; with `network` the first attempt fails and the sheet's
+    /// Retry then succeeds. Debug builds only.
     static let previewEngineArgument = "-previewEngine"
     static let previewWalletDefault = "previewWallet"
+    static let previewOutcomeDefault = "previewOutcome"
 
     static func makePreviewTonConnectIfRequested() -> TonConnect? {
         guard ProcessInfo.processInfo.arguments.contains(previewEngineArgument) else { return nil }
+        let defaults = UserDefaults.standard
+        let outcome = defaults.string(forKey: previewOutcomeDefault).flatMap(PreviewEngine.Outcome.init(rawValue:)) ?? .success
         let engine: PreviewEngine
-        if let walletAppName = UserDefaults.standard.string(forKey: previewWalletDefault) {
-            engine = PreviewEngine(autoConnected: true, walletAppName: walletAppName)
+        if let walletAppName = defaults.string(forKey: previewWalletDefault) {
+            engine = PreviewEngine(autoConnected: true, walletAppName: walletAppName, outcome: outcome)
         } else {
-            engine = PreviewEngine(autoConnected: true)
+            engine = PreviewEngine(autoConnected: true, outcome: outcome)
         }
         return TonConnect(engine: engine, autoRestore: false)
     }

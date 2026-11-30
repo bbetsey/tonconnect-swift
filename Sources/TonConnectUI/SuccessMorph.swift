@@ -46,6 +46,9 @@ enum SuccessMorph {
     static let checkmarkDuration: TimeInterval = 0.2
     /// The wave leaves the ring, and the haptic fires, as the icon arrives.
     static var waveDelay: TimeInterval { gatherDuration }
+    /// On a retry the failure's texts are gone in this long, and only then
+    /// do the pending texts start to show, so the two are not read at once.
+    static let returnDelay: TimeInterval = 0.12
     /// The result's title starts coming out from under the badge once the
     /// wave has passed its place, and how long it takes.
     static let titleDelay: TimeInterval = 0.35
@@ -109,16 +112,21 @@ enum SuccessMorph {
         guard !reduceMotion else { return .asymmetric(insertion: .opacity, removal: .identity) }
         // The way in starts at once and the fade comes late, so that the
         // texts are seen converging on the icon before they are gone.
-        let moved = AnyTransition.scale(scale: pullInScale, anchor: .top)
-            .combined(with: .offset(y: offset))
-            .animation(TimingCurve.standard.animation(duration: pendingTextFadeDuration))
+        let geometry = AnyTransition.scale(scale: pullInScale, anchor: .top).combined(with: .offset(y: offset))
+        let moved = geometry.animation(TimingCurve.standard.animation(duration: pendingTextFadeDuration))
         let faded = AnyTransition.opacity.animation(.easeIn(duration: pendingTextFadeDuration))
-        return .asymmetric(insertion: .opacity, removal: moved.combined(with: faded))
+        // And back, on a retry: they come out of the icon the way they went
+        // in, appearing early and arriving with the icon.
+        let returned = geometry.animation(TimingCurve.standard.animation(duration: gatherDuration))
+        let shown = AnyTransition.opacity.animation(
+            .easeOut(duration: pendingTextFadeDuration).delay(returnDelay))
+        return .asymmetric(insertion: returned.combined(with: shown), removal: moved.combined(with: faded))
     }
 
     /// The result's title: it waits for the wave to pass, then comes out from
-    /// under the badge. With Reduce Motion it only fades in.
-    static func resultTitle(reduceMotion: Bool) -> AnyTransition {
+    /// under the badge. With Reduce Motion it only fades in. A failure's texts
+    /// (`returnsUnderBadge`) also go back under it when they leave.
+    static func resultTitle(reduceMotion: Bool, returnsUnderBadge: Bool = false) -> AnyTransition {
         guard !reduceMotion else {
             return .asymmetric(insertion: .opacity.animation(.easeOut(duration: reducedFadeDuration)),
                                removal: .opacity)
@@ -127,7 +135,13 @@ enum SuccessMorph {
             .combined(with: .scale(scale: titleEmergeScale, anchor: .top))
             .combined(with: .offset(y: titleEmergeOffset))
         let comeOut = Animation.easeOut(duration: titleFadeDuration).delay(titleDelay)
-        return .asymmetric(insertion: emerging.animation(comeOut), removal: .opacity)
+        guard returnsUnderBadge else {
+            return .asymmetric(insertion: emerging.animation(comeOut), removal: .opacity)
+        }
+        // A failure's texts leave the way they came (a retry, or the sheet
+        // going): back under the badge, quickly.
+        let goBack = Animation.easeIn(duration: returnDelay)
+        return .asymmetric(insertion: emerging.animation(comeOut), removal: emerging.animation(goBack))
     }
 
     /// With Reduce Motion the result's badge is a fresh view fading in at its
