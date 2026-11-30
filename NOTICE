@@ -51,6 +51,9 @@ randomness source. They are covered by this repository's Apache-2.0 license.
 3. TON Connect UI artwork
    Sources/TonConnectUI/Resources/Media.xcassets/Diamond.imageset/diamond.png
    Sources/TonConnectUI/Resources/Media.xcassets/TelegramGlyph.imageset/telegram-glyph.svg
+   Sources/TonConnectUI/Resources/Diamond/*.bin
+   Sources/TonConnectUI/DiamondShaders.swift, DiamondScene.swift,
+   DiamondMotion.swift, DiamondRenderer.swift
 ================================================================================
 
 Copyright 2022 tonkeeper
@@ -63,3 +66,8 @@ from WebP to PNG (512 x 512, alpha kept); the image is otherwise unchanged.
 telegram-glyph.svg is the path of the TelegramIcon component in
 packages/ui/src/app/components/icons/telegram-icon.tsx, saved as a standalone
 SVG with a white fill.
+The Diamond/*.bin files are assets/diamond/*.bin, unchanged. The Diamond*.swift
+files are a port to Swift and the Metal Shading Language of
+packages/ui/src/app/components/diamond (renderer.ts, scene.ts, performance.ts,
+math.ts and the GLSL shaders); the code upstream's default palette never
+reaches is left out.

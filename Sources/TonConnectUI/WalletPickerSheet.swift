@@ -310,6 +310,8 @@ public struct WalletPickerSheet: View {
                     Spacer()
                 }
             }
+            // The pressed diamond swells over the title under it, as upstream's does.
+            .zIndex(1)
             if screen == .home {
                 Text(headerTitle)
                     .font(.title3.weight(.bold))
@@ -747,8 +749,9 @@ public struct WalletPickerSheet: View {
     private var universalQRScreen: some View {
         qrLayout(caption: "Scan with your mobile\u{00A0}wallet") {
             // Upstream `QrDiamond`: the diamond over the cleared middle of the
-            // code, its 75pt box larger than the 60pt logo area.
-            DiamondView(size: 75)
+            // code, its 75pt box larger than the 60pt logo area. Small in
+            // the code, it swells more than the large one while pressed.
+            DiamondView(size: 75, pressScale: 2.75)
         }
     }
 

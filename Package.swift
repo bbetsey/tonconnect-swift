@@ -34,6 +34,7 @@ let package = Package(
             dependencies: ["TonConnectCore"],
             resources: [
                 .copy("WalletsList/Resources/wallets-v2.snapshot.json"),
+                .copy("Resources/Diamond"),
                 .process("Resources/Media.xcassets"),
             ]
         ),
