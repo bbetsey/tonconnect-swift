@@ -154,15 +154,22 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   wait for the answer, and a request or restore still waits for it, as before.
 - A successful operation no longer swaps the pending screen for a separate
   result with confetti. The wallet's icon on the operation sheet becomes the
-  result itself: the pending texts and "Open wallet" fade out, the icon moves
-  to the middle of the sheet, its waiting ring closes and turns green, and the
-  picture dissolves into a green badge of the icon's own shape with a white
-  checkmark. A green wave then leaves the ring, crosses the sheet and lands on
-  its outline as a glow, strongest at the bottom, gone 1.3 seconds after the
-  success; the title appears under the badge and the haptic fires as the wave
-  leaves. A wallet the list does not know has its spinner turn into a round
-  badge the same way. With Reduce Motion on nothing travels and there is no
-  wave: the badge fades in at its place and the title changes.
+  result itself: the pending texts and "Open wallet" are drawn into the icon
+  as they fade, a multitude of small dots gathers into a halo round it, and
+  the icon moves to the middle of the sheet, squeezed on the way. Its waiting
+  ring closes and turns green, its shape rounds off into a circle, and the
+  picture dissolves into a green disc with a white checkmark. As it arrives
+  the badge springs out past its size and settles, the dots are thrown
+  outward across the sheet, and a green wave leaves the ring, crosses the
+  sheet and lands on its outline unevenly, like liquid thrown at the walls:
+  deepest along the bottom, pooled in the bottom corners, higher up one side
+  than the other, with a wavy edge that sinks back as it fades, gone 1.3
+  seconds after the success. The title comes out from under the badge after
+  the wave, and the haptic fires as the wave leaves. The dots are white on a
+  dark sheet and deep green on a light one. A wallet the list does not know
+  has its spinner turn into the badge the same way. With Reduce Motion on
+  nothing travels, nothing is squeezed and there are no dots and no wave: the
+  badge fades in at its place and the title changes.
 
 ### Removed
 

@@ -7,9 +7,11 @@ import SwiftUI
 /// corner. While waiting, a lit quarter of the ring runs round it.
 ///
 /// `success` is ours, not upstream's, for the operation sheet: the lit part
-/// closes into a whole green ring, and the picture dissolves into a green fill
-/// of the icon's own shape with a white checkmark (``SuccessMorph``). The view
-/// keeps its identity from `waiting` to `success`, so it is one icon changing.
+/// closes into a whole green ring, the icon's own shape rounds off into a
+/// circle, a little smaller, and the picture dissolves into a green fill with
+/// a white checkmark (``SuccessMorph``). The ring becomes round with it. The
+/// view keeps its identity from `waiting` to `success`, so it is one icon
+/// changing, not two shapes cross-fading.
 struct WalletStatusIcon<Icon: View>: View {
     enum Status { case waiting, error, success }
 
@@ -30,6 +32,7 @@ struct WalletStatusIcon<Icon: View>: View {
                 .frame(width: Metrics.iconSize, height: Metrics.iconSize)
                 .overlay { successFill }
                 .clipShape(iconShape)
+                .animation(SuccessMorph.ring, value: isSuccess)
                 .mask(cutOut(center: Metrics.badgeCenter - (Metrics.boxSize - Metrics.iconSize) / 2,
                              side: Metrics.iconSize))
                 // Upstream's mask clips the shadow too, so only the waiting icon casts one.
@@ -39,12 +42,18 @@ struct WalletStatusIcon<Icon: View>: View {
                     .position(x: Metrics.badgeCenter, y: Metrics.badgeCenter)
             }
         }
+        // The success disc and its ring are a little smaller than the icon was.
+        .scaleEffect(isSuccess ? Metrics.successScale : 1)
+        .animation(SuccessMorph.ring, value: isSuccess)
         .frame(width: Metrics.boxSize, height: Metrics.boxSize)
         .accessibilityHidden(true)
     }
 
-    private var iconShape: AnyShape {
-        round ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: Metrics.iconRadius, style: .circular))
+    /// The icon's outline: a rounded square, or a circle for a round icon and
+    /// for every success. One shape with a corner radius, so that the square
+    /// rounds off into the circle rather than giving way to it.
+    private var iconShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Metrics.iconRadius(round: round || isSuccess), style: .circular)
     }
 
     /// The green fill the picture dissolves into, and the checkmark on it.
@@ -62,7 +71,7 @@ struct WalletStatusIcon<Icon: View>: View {
     }
 
     private var ring: some View {
-        let shape = RoundedRectangle(cornerRadius: Metrics.ringRadius(round: round), style: .circular)
+        let shape = RoundedRectangle(cornerRadius: Metrics.ringRadius(round: round || isSuccess), style: .circular)
         return ZStack {
             shape.stroke(ringBaseColor, lineWidth: Metrics.ringStroke)
             if status != .error {
@@ -129,6 +138,8 @@ enum WalletStatusIconMetrics {
     static let boxSize: CGFloat = 92
     static let iconSize: CGFloat = 68
     static let iconRadius: CGFloat = 20
+    /// The success disc and its ring, as a share of the icon's and the ring's size.
+    static let successScale: CGFloat = 0.88
     /// Clear space between the icon and the ring.
     static let ringGap: CGFloat = 6
     static let ringStroke: CGFloat = 2.5
@@ -141,6 +152,11 @@ enum WalletStatusIconMetrics {
     /// The success checkmark on the filled icon.
     static let checkmarkSize = CGSize(width: 30, height: 23)
     static let checkmarkStroke: CGFloat = 5
+
+    /// The icon's corner radius; half its side makes it a circle.
+    static func iconRadius(round: Bool) -> CGFloat {
+        round ? iconSize / 2 : iconRadius
+    }
 
     /// The ring's corner radius: the icon's, grown by the distance to the
     /// ring's centre line, so the ring follows the icon round its corners too.
@@ -224,17 +240,19 @@ private struct RunningRingSegment<Outline: Shape>: View {
 /// A stretch of a closed outline, `length` of the whole (by default
 /// ``PickerMotion/ringSegmentLength``), starting `phase` (0...1) of the way
 /// round. It carries on across the outline's starting point, so a lap has no
-/// seam. Both animate, each on its own: the lap goes on while the stretch grows.
+/// seam. All of it animates, each part on its own: the lap goes on while the
+/// stretch grows and while the outline itself changes shape.
 struct RingSegment<Outline: Shape>: Shape {
     var outline: Outline
     var phase: Double
     var length = PickerMotion.ringSegmentLength
 
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(phase, length) }
+    var animatableData: AnimatablePair<AnimatablePair<Double, Double>, Outline.AnimatableData> {
+        get { AnimatablePair(AnimatablePair(phase, length), outline.animatableData) }
         set {
-            phase = newValue.first
-            length = newValue.second
+            phase = newValue.first.first
+            length = newValue.first.second
+            outline.animatableData = newValue.second
         }
     }
 

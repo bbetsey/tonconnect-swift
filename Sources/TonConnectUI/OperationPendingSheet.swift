@@ -63,6 +63,8 @@ private struct OperationSheet: View {
     /// and a second wake deeplink resets wallets that show a "waiting for request"
     /// placeholder — the request screen visibly flips back to a skeleton.
     @State private var jumpedForOperation: OperationState?
+    /// Where the badge stood while the operation was pending, in the sheet's coordinates.
+    @State private var waitingBadgeCenter: CGPoint?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -133,19 +135,32 @@ private struct OperationSheet: View {
                 }
                 .tcPressScale(PressScale.smallButton)
                 .padding(.bottom, 24)
-                // It leaves as fast as the pending texts do.
-                .transition(SuccessMorph.pendingTexts(reduceMotion: reduceMotion))
+                // It is drawn towards the icon with the pending texts.
+                .transition(SuccessMorph.openWalletButton(reduceMotion: reduceMotion))
             }
         }
         // The success wave covers the whole sheet, safe area included, and
-        // starts on the badge's ring wherever the layout puts it.
+        // starts on the badge's ring wherever the layout puts it. The reader
+        // is there while pending too: it notes where the icon waits, which is
+        // where the dots start gathering before the icon has travelled.
         .overlayPreferenceValue(SuccessWaveOriginKey.self) { origin in
-            if case .success = tonConnect.operation, !reduceMotion, let origin {
-                GeometryReader { proxy in
-                    SuccessWaveView(center: proxy[origin.center], startRadius: origin.startRadius)
+            GeometryReader { proxy in
+                let center = origin.map { proxy[$0.center] }
+                ZStack {
+                    if case .success = tonConnect.operation, !reduceMotion, let origin, let center {
+                        SuccessWaveView(center: center, waitingCenter: waitingBadgeCenter ?? center,
+                                        startRadius: origin.startRadius)
+                    }
+                    if case .pending = tonConnect.operation, !reduceMotion, let center {
+                        SuccessWaveWarmUpView(center: center)
+                    }
                 }
-                .ignoresSafeArea()
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .onAppear { noteWaitingBadge(at: center) }
+                .onChange(of: center) { noteWaitingBadge(at: $0) }
             }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
         }
         .presentationDetents([.height(360)])
         .presentationDragIndicator(.hidden)
@@ -188,6 +203,11 @@ private struct OperationSheet: View {
         }
     }
 
+    private func noteWaitingBadge(at center: CGPoint?) {
+        guard case .pending = tonConnect.operation, let center else { return }
+        waitingBadgeCenter = center
+    }
+
     /// How a change of the operation moves the sheet's content: on a success
     /// the icon travels to the badge's place, anything else settles on a spring.
     private var operationAnimation: Animation? {
@@ -224,14 +244,18 @@ private struct OperationProgressView: View {
     let walletName: String?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The inhale and the exhale: squeezed on the way, swollen for a moment
+    /// as the wave leaves (``SuccessMorph/badgeScaleTarget(at:)``).
+    @State private var badgeScale: CGFloat = 1
 
     var body: some View {
         VStack(spacing: 0) {
             // In a stack of its own, so that the spinner giving way to the
             // icon once the wallets list loads keeps its own plain fade.
             ZStack { badge }
+                .scaleEffect(badgeScale)
                 .anchorPreference(key: SuccessWaveOriginKey.self, value: .center) { center in
-                    SuccessWaveOrigin(center: center, startRadius: SuccessWave.startRadius(roundRing: isRound))
+                    SuccessWaveOrigin(center: center, startRadius: SuccessWave.startRadius)
                 }
                 .padding(.bottom, badgeGap)
                 // One view from pending to success, so the icon itself travels
@@ -256,11 +280,28 @@ private struct OperationProgressView: View {
                 .transition(SuccessMorph.pendingTexts(reduceMotion: reduceMotion))
             }
         }
+        // The full width whatever the texts are: a text on its way out is
+        // placed by this view's leading edge, and would slide sideways if the
+        // view narrowed to the result's shorter title.
+        .frame(maxWidth: .infinity)
         .task(id: isSuccess) {
-            guard isSuccess else { return }
-            // The haptic lands with the wave leaving the badge.
+            guard isSuccess else {
+                badgeScale = 1
+                return
+            }
+            let moves = !reduceMotion
+            if moves {
+                withAnimation(SuccessMorph.inhale) { badgeScale = SuccessMorph.inhaleScale }
+            }
+            // The haptic and the badge's push land with the wave leaving it.
             try? await Task.sleep(for: .seconds(SuccessMorph.hapticDelay(reduceMotion: reduceMotion)))
-            if !Task.isCancelled { notifyHaptic(.success) }
+            guard !Task.isCancelled else { return }
+            notifyHaptic(.success)
+            guard moves else { return }
+            withAnimation(SuccessMorph.exhaleRise) { badgeScale = SuccessMorph.exhaleScale }
+            try? await Task.sleep(for: .seconds(SuccessMorph.exhaleRiseDuration))
+            guard !Task.isCancelled else { return }
+            withAnimation(SuccessMorph.exhaleSettle) { badgeScale = 1 }
         }
     }
 
