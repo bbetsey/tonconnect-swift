@@ -483,9 +483,15 @@ public struct WalletPickerSheet: View {
     /// The width of the toggle's icon stack: the first icon with its ring, and
     /// each next one showing 10pt less than its own ringed width.
     private static func toggleStackWidth(_ count: Int) -> CGFloat {
-        (0..<count).reduce(0) { width, index in
-            width + CGFloat(20 - 2 * index) + 4 - (index == 0 ? 0 : 10)
+        // Spelled out with types: Swift 6.2 gives up type-checking the
+        // one-expression form.
+        var width: CGFloat = 0
+        for index in 0..<count {
+            let ringed = CGFloat(20 - 2 * index) + 4
+            let overlap: CGFloat = index == 0 ? 0 : 10
+            width += ringed - overlap
         }
+        return width
     }
 
     /// The first icon in front, the next ones tucked behind it in row order,
