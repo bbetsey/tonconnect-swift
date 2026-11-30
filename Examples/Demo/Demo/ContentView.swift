@@ -16,6 +16,11 @@ struct ContentView: View {
     private let cellSchema = "message#_ text:string = Message;"
     private let cellPreset = "te6cckEBAQEAEwAAIkRlbW8gY2VsbCBwYXlsb2FkLLGnEA=="
 
+    // The picker's two options, remembered across launches so a look can be
+    // compared after a rebuild.
+    @AppStorage("pickerIsCompact") private var pickerIsCompact = false
+    @AppStorage("pickerWithSecondaryButton") private var pickerWithSecondaryButton = false
+
     private var isConnected: Bool { tonConnect.account != nil }
 
     var body: some View {
@@ -25,6 +30,7 @@ struct ContentView: View {
                     network
                     sendSection
                     signSection
+                    pickerSection
                         .padding(.bottom, 24)
                     connectArea
                 }
@@ -48,7 +54,10 @@ struct ContentView: View {
 
     private var connectArea: some View {
         VStack(spacing: 8) {
-            TonConnectButton(tonConnect)
+            TonConnectButton(tonConnect, pickerPreferences: WalletPickerPreferences(
+                isCompact: pickerIsCompact,
+                withSecondaryButton: pickerWithSecondaryButton
+            ))
             if !isConnected {
                 Text("Connect your wallet to try the full flow")
                     .font(.caption)
@@ -56,6 +65,16 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Wallet picker options
+
+    private var pickerSection: some View {
+        sectionCard("Wallet Picker") {
+            presetPreview("Options for the sheet the connect button opens")
+            Toggle("Compact picker", isOn: $pickerIsCompact)
+            Toggle("Gram Wallet button", isOn: $pickerWithSecondaryButton)
+        }
     }
 
     // MARK: - Send Transaction

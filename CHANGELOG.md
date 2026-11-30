@@ -68,13 +68,33 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   "Connect your TON wallet"; the home subtitle is gone; the row is introduced
   by "Or choose another app:" ("Choose an app:" without a button above it);
   the per-wallet QR caption is "Scan the QR code with your phone’s or
-  <wallet>’s camera"; the wallet's download link reads "Get" instead of "GET".
+  <wallet>’s camera"; the wallet's download button reads "Get" instead of "GET".
   One deliberate difference from upstream: "Connection declined" appears only
   when the wallet refused, and any other failure still reads "Connection
   failed".
 - The screen that waits for the wallet shows the wallet's icon in a ring
-  instead of a spinner; when the attempt fails, the ring takes the error colour
-  and a badge marks the icon.
+  instead of a spinner. While it waits, a lit quarter of the ring runs round
+  it, one lap in 1.4 seconds; the ring is round for Telegram's round icon and
+  a rounded square for the others. When the attempt fails, the ring stops,
+  takes the error colour, and a badge marks the icon.
+- The picker moves as upstream's modal does. Screens change by a crossfade,
+  and the sheet slides to its new height instead of jumping to it. A light
+  band crosses "Connect Telegram" twice shortly after the home screen appears,
+  then stops; Gram Wallet's own button shines with it, fainter, and Gram
+  Wallet's tile has a soft blue glow under its icon and a shine of its own.
+  In All Wallets the Gram Wallet and Telegram icons shine, and Gram Wallet
+  goes without its glow beside Telegram. Buttons and tiles shrink a little
+  while pressed. In compact mode the wallets row fades in under "Other
+  wallets" as the sheet grows, the toggle's icons fold away and its chevron
+  turns over. With Reduce Motion on, the shines and the row's motion are off,
+  the ring's lap takes 4 seconds, and the crossfade and the press feedback
+  stay.
+- The picker's controls are drawn as upstream draws them. The round buttons in
+  the header are 44pt light chips with a soft shadow. Retry, Show QR Code and
+  "Get" are blue pills; Open Link, Copy Link, Gram Wallet's button and "Other
+  wallets" are neutral pills. The wallet's name and "Get" sit in a card of
+  their own above the sheet's bottom edge, and "Get" is a button, where it
+  was a text link on a grey bar across the sheet.
 - On iOS the wallet opens directly where it can, without a stop in Safari.
   `SystemWalletOpener` first offers an https link as a universal link only;
   for a `t.me` link that the system does not take that way, it then tries
@@ -87,6 +107,13 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   An opener you pass to an engine yourself is used as before.
 - The universal QR carries the Telegram diamond in its middle instead of the
   TON glyph.
+- The QR codes are drawn as upstream draws them: neighbouring modules merge
+  into shapes with rounded outer corners and filleted inner ones, the corner
+  markers are rounded rings, and the modules under the logo are left out, so
+  the shapes round off around a blank in the middle instead of meeting a
+  white square laid over them. The code uses error-correction level L, as
+  upstream does, where it used H; a connect link now needs a version 11 or 12
+  code instead of 18 or 19, so the modules are larger at the same card size.
 - The sheet's compact height follows the content on the home screen and on
   the QR screens opened from it, instead of the fixed half-screen `.medium`
   detent.
@@ -116,7 +143,7 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 - The "What is a wallet" screen, the "?" button that opened it, and the
   "TON Connect" footer under the home screen, the All Wallets grid and the
   universal QR. The wallet and per-wallet QR screens keep their footer with the
-  wallet's name and "Get" link.
+  wallet's name and "Get".
 
 ### Fixed
 
