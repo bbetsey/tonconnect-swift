@@ -33,17 +33,13 @@ enum SuccessWave {
     /// How far behind the rim its haze trails.
     static let hazeWidth: CGFloat = 150
     /// How far into the sheet the outline's glow reaches from the top and the sides.
-    static let glowWidth: CGFloat = 36
+    static let glowWidth: CGFloat = 76
     /// How far it reaches from the bottom edge, where it is strongest.
-    static let glowBottomHeight: CGFloat = 96
+    static let glowBottomHeight: CGFloat = 170
     /// The glow appears over this distance behind the rim.
     static let glowRevealFeather: CGFloat = 48
     /// The glow on the top and the sides, as a share of the glow at the bottom.
     static let glowOutlineShare = 0.6
-    /// The glow is drawn in strips this wide along the outline, each with its
-    /// own depth and strength: what makes the landing uneven.
-    static let landingStripWidth: CGFloat = 10
-
     /// The moment nothing is drawn any more.
     static var duration: TimeInterval { delay + travelDuration + glowFadeDuration }
 
@@ -118,13 +114,33 @@ enum SuccessWave {
         /// one, so there they are a deep green, at this share of black in it.
         var dotDarkness: Double
         var dotOpacity: Double
+        /// The glow's greens (``SuccessWaveGlow``): the body of the glow
+        /// drifts between `glowBody` and `glowDrift` along the outline, turns
+        /// towards `glowDeep` where it reaches far into the sheet, and is
+        /// `glowHot` on the wall itself and in the flash.
+        var glowBody: SuccessWaveGlow.Tint
+        var glowDrift: SuccessWaveGlow.Tint
+        var glowDeep: SuccessWaveGlow.Tint
+        var glowHot: SuccessWaveGlow.Tint
 
+        /// Added light: the hot edge is a pale lime that burns towards white
+        /// over the green under it; inwards the green cools towards teal.
         static let dark = Style(isAdditive: true, hazeOpacity: 0.5, rimOpacity: 0.85,
-                                coreWhiteness: 0.55, coreOpacity: 0.9, glowOpacity: 0.9,
-                                dotDarkness: 0, dotOpacity: 0.95)
+                                coreWhiteness: 0.55, coreOpacity: 0.9, glowOpacity: 0.95,
+                                dotDarkness: 0, dotOpacity: 0.95,
+                                glowBody: .init(red: 0.19, green: 0.82, blue: 0.35),
+                                glowDrift: .init(red: 0.08, green: 0.82, blue: 0.50),
+                                glowDeep: .init(red: 0.0, green: 0.60, blue: 0.38),
+                                glowHot: .init(red: 0.70, green: 1.0, blue: 0.42))
+        /// Laid over a light sheet a pale lime would vanish, so the hot edge
+        /// is a saturated yellow-green and the depths a darker sea green.
         static let light = Style(isAdditive: false, hazeOpacity: 0.55, rimOpacity: 0.9,
-                                 coreWhiteness: 0, coreOpacity: 1, glowOpacity: 0.95,
-                                 dotDarkness: 0.45, dotOpacity: 0.9)
+                                 coreWhiteness: 0, coreOpacity: 1, glowOpacity: 1,
+                                 dotDarkness: 0.45, dotOpacity: 0.9,
+                                 glowBody: .init(red: 0.20, green: 0.78, blue: 0.35),
+                                 glowDrift: .init(red: 0.0, green: 0.72, blue: 0.52),
+                                 glowDeep: .init(red: 0.0, green: 0.60, blue: 0.45),
+                                 glowHot: .init(red: 0.48, green: 0.86, blue: 0.10))
 
         static func style(for colorScheme: ColorScheme) -> Style {
             colorScheme == .dark ? .dark : .light
@@ -161,8 +177,8 @@ extension TimingCurve {
 /// instead of being cut by it. Each edge is hit at its own moment, the nearest
 /// first, at the foot of the perpendicular from the badge. There the wall
 /// flashes, and from there the glow runs along the wall both ways, fast at
-/// first and slowing, swollen where it has just arrived and settling behind.
-/// A faint ripple comes back off the wall. Pure functions of place and time.
+/// first and slowing. Nothing comes back off a wall: the wave dies on it and
+/// its light stays there (``SuccessWaveGlow``). Pure functions of place and time.
 enum SuccessWaveCollision {
     typealias Edge = SuccessWaveLanding.Edge
 
@@ -186,9 +202,6 @@ enum SuccessWaveCollision {
     static let arrivalTaper: CGFloat = 30
     /// It starts at this share of its depth and grows inwards from the wall as it appears.
     static let arrivalDepthShare = 0.1
-    /// ...swollen by this share of its depth, settling back this fast: the wall's recoil.
-    static let recoilDepth = 0.15
-    static let recoilDuration: TimeInterval = 0.15
     /// The flash also shows as a bright line on the wall itself, this thick.
     static let lineWidth: CGFloat = 2.5
     /// The line fades out over this distance before a corner of the sheet,
@@ -197,10 +210,6 @@ enum SuccessWaveCollision {
     /// The run along a wall is uneven: a place may be reached as if it were
     /// this share nearer or farther along.
     static let runUnevenness = 0.12
-    /// The ripple off a wall: its strength at the moment of impact, and how
-    /// far it comes back into the sheet before it is gone.
-    static let reboundStrength = 0.06
-    static let reboundReach: CGFloat = 36
 
     /// How far the wall of `edge` is from `center`, along the perpendicular.
     static func wallDistance(to edge: Edge, from center: CGPoint, in size: CGSize) -> CGFloat {
@@ -283,14 +292,12 @@ enum SuccessWaveCollision {
     struct Arrival: Equatable {
         /// How much of the glow is there yet, 0...1.
         var reveal: Double
-        /// How much deeper than settled the glow is, as a share of its depth.
-        var swell: Double
         /// The flash of the impact reaching this place, 0...1.
         var flash: Double
         /// The flash as a bright line on the wall itself, 0...1.
         var line: Double
 
-        static let none = Arrival(reveal: 0, swell: 0, flash: 0, line: 0)
+        static let none = Arrival(reveal: 0, flash: 0, line: 0)
     }
 
     /// One wall as the ring meets it.
@@ -351,17 +358,7 @@ enum SuccessWaveCollision {
         let tapered = Double(min(behindHead / arrivalTaper, 1))
         let reveal = appeared * appeared * (3 - 2 * appeared) * tapered * tapered * (3 - 2 * tapered)
         let flash = flashStrength * wall.strength * Self.flash(age: time - wall.impactTime, along: along)
-        return Arrival(reveal: reveal,
-                       swell: recoilDepth * wall.strength * exp(-age / recoilDuration),
-                       flash: flash,
-                       line: flash * tapered)
-    }
-
-    /// How strong the ripple off a wall is once the ring has grown to `radius`, 0...1.
-    static func rebound(radius: CGFloat, wall: Wall) -> Double {
-        let past = radius - wall.distance
-        guard past > 0 else { return 0 }
-        return reboundStrength * wall.strength * wall.strength * exp(-Double(past / reboundReach))
+        return Arrival(reveal: reveal, flash: flash, line: flash * tapered)
     }
 }
 
@@ -381,9 +378,9 @@ enum SuccessWaveLanding {
     }
 
     /// The wavy boundary swings the depth by up to this share...
-    static let depthSwing = 0.32
+    static let depthSwing = 0.5
     /// ...and the strength by up to this share.
-    static let strengthSwing = 0.18
+    static let strengthSwing = 0.3
     /// The pools at the bottom corners: how much deeper, and how wide, as a
     /// share of the bottom edge.
     static let cornerPoolDepth = 0.25
@@ -393,17 +390,19 @@ enum SuccessWaveLanding {
     static let trailingClimb = 0.55
     /// By the time the glow has faded, the climb has sunk to this share.
     static let sunkClimb = 0.55
-    /// The top edge only catches a little.
-    static let topDepth: CGFloat = 0.7
-    static let topStrength = 0.6
+    /// The top edge catches less than the others.
+    static let topDepth: CGFloat = 0.75
+    static let topStrength = 0.8
 
     /// A slow wobble in -1...1: three sines of different lengths along the
-    /// edge, drifting at different speeds and in different directions.
+    /// edge, drifting at different speeds and in different directions. The
+    /// longest is under a turn to an edge and carries most of it, so an edge
+    /// has a few large swells rather than a ripple.
     static func wobble(along position: Double, time: TimeInterval, phase: Double) -> Double {
-        let first = sin(2 * .pi * (1.3 * position + 0.55 * time) + phase)
-        let second = sin(2 * .pi * (2.9 * position - 0.8 * time) + phase * 2.3)
-        let third = sin(2 * .pi * (5.1 * position + 1.25 * time) + phase * 4.1)
-        return (first * 0.5 + second * 0.32 + third * 0.18)
+        let first = sin(2 * .pi * (0.9 * position + 0.4 * time) + phase)
+        let second = sin(2 * .pi * (2.1 * position - 0.6 * time) + phase * 2.3)
+        let third = sin(2 * .pi * (4.3 * position + 0.9 * time) + phase * 4.1)
+        return (first * 0.45 + second * 0.35 + third * 0.2)
     }
 
     /// How much of its climb a side has left, `sinceLanding` being the share
@@ -423,12 +422,14 @@ enum SuccessWaveLanding {
             let pool = max(1 - fromCorner / cornerPoolWidth, 0)
             let wave = wobble(along: position, time: time, phase: 0.4)
             let depth = 0.8 + cornerPoolDepth * pool * pool + depthSwing * wave
-            let strength = 0.82 + strengthSwing * wobble(along: position, time: time, phase: 1.7)
+            let strength = 0.85 + strengthSwing * wobble(along: position, time: time, phase: 1.7)
             return Strip(depth: CGFloat(max(depth, 0.3)), strength: min(max(strength, 0), 1))
         case .top:
             let wave = wobble(along: position, time: time, phase: 2.6)
             let depth = Double(topDepth) * (1 + depthSwing * wave)
-            return Strip(depth: CGFloat(max(depth, 0.2)), strength: SuccessWave.glowOutlineShare * topStrength)
+            let strength = SuccessWave.glowOutlineShare * topStrength
+                * (1 + strengthSwing * wobble(along: position, time: time, phase: 4.4))
+            return Strip(depth: CGFloat(max(depth, 0.2)), strength: min(max(strength, 0), 1))
         case .leading:
             return sideStrip(climb: leadingClimb, phase: 3.3, at: position, time: time, fadeFraction: fadeFraction)
         case .trailing:
@@ -445,8 +446,135 @@ enum SuccessWaveLanding {
         let level = min(max(1 - position / max(reach * (1 + 0.25 * wave), 0.05), 0), 1)
         let depth = 0.55 + 1.5 * level + depthSwing * wave
         let outline = SuccessWave.glowOutlineShare
-        let strength = outline * 0.55 + (0.95 - outline * 0.55) * level
+        let strength = (outline * 0.7 + (0.95 - outline * 0.7) * level)
+            * (1 + strengthSwing * wobble(along: position, time: time, phase: phase + 1.3))
         return Strip(depth: CGFloat(max(depth, 0.2)), strength: min(max(strength, 0), 1))
+    }
+}
+
+/// How the glow on the outline is put together so that it has no steps. It
+/// is not drawn strip by strip: each edge is a few whole bands, every one a
+/// fixed depth into the sheet and fading inwards, and what changes along the
+/// edge is how much of each band is there, shaded continuously. A place where
+/// the glow is 70 pt deep shows the bands on either side of 70 pt in their
+/// shares, so depth, brightness and colour all vary smoothly along the edge
+/// and across it. On top of them lie a shallow band of a hotter green on the
+/// wall itself and, in the flash, a bright line.
+enum SuccessWaveGlow {
+    /// A colour of the glow, as plain numbers so that two can be mixed.
+    struct Tint: Equatable {
+        var red: Double
+        var green: Double
+        var blue: Double
+
+        func mixed(with other: Tint, by share: Double) -> Tint {
+            let share = min(max(share, 0), 1)
+            return Tint(red: red + (other.red - red) * share,
+                        green: green + (other.green - green) * share,
+                        blue: blue + (other.blue - blue) * share)
+        }
+
+        var color: Color { Color(red: red, green: green, blue: blue) }
+    }
+
+    /// The depths of the bands, each about 1.6 times the one before.
+    static let bandDepths: [CGFloat] = [18, 30, 48, 78, 126, 204, 330]
+    /// An edge is sampled this often along its length; between two samples
+    /// everything is shaded linearly.
+    static let sampleSpacing: CGFloat = 8
+    /// The hot band on the wall: its depth, and its strength as a share of
+    /// the glow's own at that place.
+    static let hotDepth: CGFloat = 26
+    static let hotShare = 0.75
+    /// How much the flash adds to the hot band and to the body of the glow.
+    static let flashHeat = 1.0
+    static let flashBody = 0.4
+    /// The glow of each edge thins towards the sheet's corners, where two
+    /// edges overlap, down to this share over this distance: soft corners.
+    static let cornerShare = 0.55
+    static let cornerDistance: CGFloat = 64
+    /// The deepest band is turned this far towards the deep green; the
+    /// shallower ones in proportion.
+    static let deepShare = 0.7
+    /// How a band fades from the wall (0) to its depth (1).
+    static let falloff: [(location: CGFloat, share: Double)] = [
+        (0, 1), (0.14, 0.76), (0.34, 0.48), (0.58, 0.22), (0.82, 0.06), (1, 0),
+    ]
+
+    /// How much of each band shows where the glow is `depth` deep: the two
+    /// bands on either side of it, in proportion, adding up to 1. Shallower
+    /// than the first band is the first alone, deeper than the last the last.
+    static func bandShares(forDepth depth: CGFloat) -> [Double] {
+        var shares = [Double](repeating: 0, count: bandDepths.count)
+        guard let first = bandDepths.first, let last = bandDepths.last else { return shares }
+        if depth <= first {
+            shares[0] = 1
+            return shares
+        }
+        if depth >= last {
+            shares[shares.count - 1] = 1
+            return shares
+        }
+        for index in 1..<bandDepths.count where depth <= bandDepths[index] {
+            let lower = bandDepths[index - 1]
+            let upper = Double((depth - lower) / (bandDepths[index] - lower))
+            shares[index - 1] = 1 - upper
+            shares[index] = upper
+            break
+        }
+        return shares
+    }
+
+    /// How much of an edge's glow is left `along` it, on an edge `length`
+    /// long: ``cornerShare`` at either end, all of it ``cornerDistance`` in.
+    static func cornerSoftness(along: CGFloat, length: CGFloat) -> Double {
+        let fromCorner = Double(min(max(min(along, length - along) / cornerDistance, 0), 1))
+        let eased = fromCorner * fromCorner * (3 - 2 * fromCorner)
+        return cornerShare + (1 - cornerShare) * eased
+    }
+
+    /// Where the body's green is between its two colours at `position`
+    /// (0...1) along an edge, 0...1: a slow drift, different on each edge
+    /// (`phase`) and moving with time.
+    static func drift(along position: Double, time: TimeInterval, phase: Double) -> Double {
+        let slow = sin(2 * .pi * (0.6 * position - 0.25 * time) + phase)
+        let slower = sin(2 * .pi * (1.4 * position + 0.35 * time) + phase * 1.7)
+        return min(max(0.5 + 0.35 * slow + 0.15 * slower, 0), 1)
+    }
+
+    /// The colour of band `index` where the body's green stands at `drift`.
+    static func bandTint(_ index: Int, drift: Double, style: SuccessWave.Style) -> Tint {
+        let body = style.glowBody.mixed(with: style.glowDrift, by: drift)
+        guard bandDepths.count > 1 else { return body }
+        return body.mixed(with: style.glowDeep, by: deepShare * Double(index) / Double(bandDepths.count - 1))
+    }
+
+    /// One place on an edge at one moment: what the bands are shaded from.
+    struct Sample: Equatable {
+        /// How deep the glow reaches there, in points.
+        var depth: CGFloat
+        /// How strong its body is, 0...1.
+        var body: Double
+        /// How strong the hot band is, 0...1.
+        var hot: Double
+        /// The bright line of the flash, 0...1.
+        var line: Double
+    }
+
+    /// Puts together what ``SuccessWaveLanding`` says of a place (`strip`),
+    /// what the collision has done there so far (`arrival`) and how near a
+    /// corner it is. `fullDepth` is the edge's own depth.
+    static func sample(strip: SuccessWaveLanding.Strip, arrival: SuccessWaveCollision.Arrival,
+                       fullDepth: CGFloat, along: CGFloat, length: CGFloat) -> Sample {
+        guard arrival.reveal > 0 else { return Sample(depth: 0, body: 0, hot: 0, line: 0) }
+        let soft = cornerSoftness(along: along, length: length)
+        let grown = SuccessWaveCollision.arrivalDepthShare
+            + (1 - SuccessWaveCollision.arrivalDepthShare) * arrival.reveal
+        let fromCorner = Double(min(max(min(along, length - along) / SuccessWaveCollision.lineCornerFade, 0), 1))
+        return Sample(depth: fullDepth * strip.depth * CGFloat(grown),
+                      body: min(strip.strength + flashBody * arrival.flash, 1) * arrival.reveal * soft,
+                      hot: min(hotShare * strip.strength + flashHeat * arrival.flash, 1) * arrival.reveal * soft,
+                      line: arrival.line * fromCorner * fromCorner * (3 - 2 * fromCorner))
     }
 }
 
@@ -638,10 +766,6 @@ struct SuccessWaveView: View {
 
     fileprivate static let green = Color(.systemGreen)
 
-    fileprivate static func circle(_ radius: CGFloat, around center: CGPoint) -> Path {
-        Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-    }
-
     /// The sheet as the wave meets it: where the ring leaves, how big the
     /// sheet is, and its four walls.
     fileprivate struct Scene {
@@ -653,7 +777,7 @@ struct SuccessWaveView: View {
     }
 
     /// The haze behind the front, the soft band of the rim and its bright
-    /// line, and the ripples off the walls. The front is traced direction by
+    /// line. The front is traced direction by
     /// direction and stops at the walls; of the rim only the parts still
     /// travelling are drawn, the walls' own light being the glow's.
     fileprivate static func drawWave(_ frame: SuccessWave.Frame, style: SuccessWave.Style,
@@ -721,144 +845,141 @@ struct SuccessWaveView: View {
                 core.stroke(path, with: .color(.white.opacity(style.coreWhiteness)), style: coreStyle)
             }
         }
+    }
 
-        // The ripples: what came back off each wall, a ring about the badge's
-        // mirror image in it.
-        for edge in SuccessWaveCollision.Edge.allCases {
-            let strength = SuccessWaveCollision.rebound(radius: radius, wall: scene.walls[edge])
-                * rimStrength
-            guard strength > 0.01 else { continue }
-            let mirrored: CGPoint
-            switch edge {
-            case .top: mirrored = CGPoint(x: center.x, y: -center.y)
-            case .bottom: mirrored = CGPoint(x: center.x, y: 2 * scene.size.height - center.y)
-            case .leading: mirrored = CGPoint(x: -center.x, y: center.y)
-            case .trailing: mirrored = CGPoint(x: 2 * scene.size.width - center.x, y: center.y)
-            }
-            let ripple = circle(radius, around: mirrored)
-            context.stroke(ripple, with: .color(green.opacity(strength * 0.45)), lineWidth: 14)
-            context.stroke(ripple, with: .color(green.opacity(strength * 0.55)), lineWidth: 5)
+    /// One edge of the sheet as the glow is laid along it.
+    fileprivate struct GlowEdge {
+        var edge: SuccessWaveLanding.Edge
+        /// The edge's length and the place of the impact along it.
+        var length: CGFloat
+        var foot: CGFloat
+        /// How deep its glow is at full, and its own turn of the unevenness.
+        var fullDepth: CGFloat
+        var phase: Double
+        /// Whether its places are counted from its far end (the sides, from the bottom up).
+        var isCountedBackwards: Bool
+        /// The point `along` the edge and `depth` into the sheet.
+        var point: (_ along: CGFloat, _ depth: CGFloat) -> CGPoint
+
+        func band(depth: CGFloat) -> CGRect {
+            let near = point(0, 0)
+            let far = point(length, depth)
+            return CGRect(x: min(near.x, far.x), y: min(near.y, far.y),
+                          width: abs(far.x - near.x), height: abs(far.y - near.y))
         }
     }
 
     /// The glow along the sheet's outline. A place on a wall lights when the
     /// front arrives there, so the glow starts at each wall's point of impact
-    /// and runs along the wall, swollen and with a bright line on the wall
-    /// where it has just arrived (``SuccessWaveCollision``). It is drawn in
-    /// narrow strips fading inwards from each edge, each as deep and as
-    /// strong as ``SuccessWaveLanding`` says for its place and this moment: an
-    /// uneven, moving landing rather than an even band. The strips of two
-    /// edges overlap in the corners, which is what pools there. The system
-    /// clips the sheet's corners, so the strips follow a plain rectangle.
+    /// and runs along the wall (``SuccessWaveCollision``); how deep and how
+    /// strong it is at each place and moment is ``SuccessWaveLanding``'s: an
+    /// uneven, moving landing rather than an even band. It is drawn as whole
+    /// bands shaded along the edge (``SuccessWaveGlow``), so nothing in it
+    /// has a step. The bands of two edges overlap in the corners, where each
+    /// is thinned. The system clips the sheet's corners, so the bands follow
+    /// a plain rectangle.
     fileprivate static func drawGlow(_ frame: SuccessWave.Frame, sinceLeaving time: TimeInterval,
                                      style: SuccessWave.Style, scene: Scene, in context: GraphicsContext) {
         let size = scene.size
         guard frame.glowOpacity > 0, size.width > 0, size.height > 0 else { return }
-        let strength = style.glowOpacity * frame.glowOpacity
-        let lineStrength = style.coreOpacity * frame.glowOpacity
-        let fadeFraction = 1 - frame.glowOpacity
-        let step = SuccessWave.landingStripWidth
-        // One gradient for every strip; a strip's own strength is its opacity.
-        let falloff = glowGradient(strength: 1)
+        let edges = [
+            GlowEdge(edge: .bottom, length: size.width, foot: scene.center.x,
+                     fullDepth: SuccessWave.glowBottomHeight, phase: 0.9, isCountedBackwards: false,
+                     point: { CGPoint(x: $0, y: size.height - $1) }),
+            GlowEdge(edge: .top, length: size.width, foot: scene.center.x,
+                     fullDepth: SuccessWave.glowWidth, phase: 2.1, isCountedBackwards: false,
+                     point: { CGPoint(x: $0, y: $1) }),
+            GlowEdge(edge: .leading, length: size.height, foot: scene.center.y,
+                     fullDepth: SuccessWave.glowWidth, phase: 3.8, isCountedBackwards: true,
+                     point: { CGPoint(x: $1, y: $0) }),
+            GlowEdge(edge: .trailing, length: size.height, foot: scene.center.y,
+                     fullDepth: SuccessWave.glowWidth, phase: 5.9, isCountedBackwards: true,
+                     point: { CGPoint(x: size.width - $1, y: $0) }),
+        ]
+        for edge in edges {
+            drawGlow(along: edge, frame: frame, sinceLeaving: time, style: style, scene: scene, in: context)
+        }
+    }
 
-        // One wall, strip by strip. `coordinate` is a strip's middle along the
-        // wall, `rect` its place for a depth, `gradient` the direction the
-        // glow fades in, `onWall` the stretch of the wall between two coordinates.
-        func drawEdge(_ edge: SuccessWaveLanding.Edge, count: Int, length: CGFloat, foot: CGFloat,
-                      fullDepth: CGFloat, phase: Double,
-                      coordinate: (Int) -> CGFloat, position: (Int) -> Double,
-                      rect: (Int, CGFloat) -> CGRect, gradient: (CGRect) -> (CGPoint, CGPoint),
-                      onWall: (CGFloat, CGFloat) -> CGRect, wallPoint: (CGFloat) -> CGPoint) {
-            let wall = scene.walls[edge]
-            var lines: [(at: CGFloat, strength: Double)] = []
-            lines.reserveCapacity(count + 2)
-            for index in 0..<count {
-                let place = position(index)
-                let middle = coordinate(index)
-                let arrival = SuccessWaveCollision.arrival(
-                    on: wall, along: middle - foot, time: time, radius: frame.radius,
-                    unevenness: SuccessWaveLanding.wobble(along: place, time: 0, phase: phase),
-                    startRadius: scene.startRadius, reach: scene.reach)
-                let fromCorner = min(middle, length - middle) / SuccessWaveCollision.lineCornerFade
-                let nearCorner = Double(min(max(fromCorner, 0), 1))
-                lines.append((middle, arrival.line * nearCorner * nearCorner * (3 - 2 * nearCorner)))
-                guard arrival.reveal > 0 else { continue }
-                let strip = SuccessWaveLanding.strip(on: edge, at: place, time: time, fadeFraction: fadeFraction)
-                let grown = SuccessWaveCollision.arrivalDepthShare
-                    + (1 - SuccessWaveCollision.arrivalDepthShare) * arrival.reveal
-                let depth = fullDepth * strip.depth * CGFloat(grown * (1 + arrival.swell + 0.8 * arrival.flash))
-                let own = min(strip.strength * (1 + 0.5 * arrival.swell) + 0.75 * arrival.flash, 1) * arrival.reveal
-                let stripRect = rect(index, depth)
-                let (edgePoint, innerPoint) = gradient(stripRect)
-                fillStrip(stripRect, from: edgePoint, to: innerPoint, falloff: falloff,
-                          opacity: strength * own, in: context)
-            }
-            // The bright line on the wall, shaded from one strip's middle to the next.
-            guard let first = lines.first, let last = lines.last else { return }
-            let ends = [(at: first.at < last.at ? 0 : length, strength: first.strength)] + lines
-                + [(at: first.at < last.at ? length : 0, strength: last.strength)]
-            for (from, to) in zip(ends, ends.dropFirst()) {
-                let near = from.strength * lineStrength
-                let far = to.strength * lineStrength
-                guard max(near, far) > 0.02, from.at != to.at else { continue }
-                let stretch = Path(onWall(min(from.at, to.at), max(from.at, to.at)))
-                let start = wallPoint(from.at)
-                let end = wallPoint(to.at)
-                context.fill(stretch, with: .linearGradient(
-                    Gradient(colors: [green.opacity(near), green.opacity(far)]), startPoint: start, endPoint: end))
-                if style.coreWhiteness > 0 {
-                    context.fill(stretch, with: .linearGradient(
-                        Gradient(colors: [.white.opacity(near * style.coreWhiteness),
-                                          .white.opacity(far * style.coreWhiteness)]),
-                        startPoint: start, endPoint: end))
-                }
+    fileprivate static func drawGlow(along edge: GlowEdge, frame: SuccessWave.Frame, sinceLeaving time: TimeInterval,
+                                     style: SuccessWave.Style, scene: Scene, in context: GraphicsContext) {
+        let strength = style.glowOpacity * frame.glowOpacity
+        let fadeFraction = 1 - frame.glowOpacity
+        let wall = scene.walls[edge.edge]
+        let count = max(Int((edge.length / SuccessWaveGlow.sampleSpacing).rounded(.up)), 1) + 1
+        let bands = SuccessWaveGlow.bandDepths.count
+
+        var locations: [CGFloat] = []
+        var hot: [Double] = []
+        var line: [Double] = []
+        var drifts: [Double] = []
+        var shares = [[Double]](repeating: [], count: bands)
+        var strongest = [Double](repeating: 0, count: bands)
+        var hottest = 0.0
+        var brightest = 0.0
+        locations.reserveCapacity(count)
+        for index in 0..<count {
+            let location = CGFloat(index) / CGFloat(count - 1)
+            let along = location * edge.length
+            let place = Double(edge.isCountedBackwards ? 1 - location : location)
+            let arrival = SuccessWaveCollision.arrival(
+                on: wall, along: along - edge.foot, time: time, radius: frame.radius,
+                unevenness: SuccessWaveLanding.wobble(along: place, time: 0, phase: edge.phase),
+                startRadius: scene.startRadius, reach: scene.reach)
+            let strip = SuccessWaveLanding.strip(on: edge.edge, at: place, time: time, fadeFraction: fadeFraction)
+            let sample = SuccessWaveGlow.sample(strip: strip, arrival: arrival, fullDepth: edge.fullDepth,
+                                                along: along, length: edge.length)
+            locations.append(location)
+            hot.append(sample.hot)
+            line.append(sample.line)
+            drifts.append(SuccessWaveGlow.drift(along: place, time: time, phase: edge.phase))
+            hottest = max(hottest, sample.hot)
+            brightest = max(brightest, sample.line)
+            let bandShares = SuccessWaveGlow.bandShares(forDepth: sample.depth)
+            for band in 0..<bands {
+                let share = sample.body * bandShares[band]
+                shares[band].append(share)
+                strongest[band] = max(strongest[band], share)
             }
         }
 
-        let thickness = SuccessWaveCollision.lineWidth
-        let columns = max(Int((size.width / step).rounded(.up)), 1)
-        let columnWidth = size.width / CGFloat(columns)
-        let column: (Int) -> CGFloat = { (CGFloat($0) + 0.5) * columnWidth }
-        let alongWidth: (Int) -> Double = { (Double($0) + 0.5) / Double(columns) }
-        drawEdge(.bottom, count: columns, length: size.width, foot: scene.center.x,
-                 fullDepth: SuccessWave.glowBottomHeight, phase: 0.9, coordinate: column, position: alongWidth,
-                 rect: { CGRect(x: CGFloat($0) * columnWidth, y: size.height - $1, width: columnWidth, height: $1) },
-                 gradient: { (CGPoint(x: 0, y: $0.maxY), CGPoint(x: 0, y: $0.minY)) },
-                 onWall: { CGRect(x: $0, y: size.height - thickness, width: $1 - $0, height: thickness) },
-                 wallPoint: { CGPoint(x: $0, y: 0) })
-        drawEdge(.top, count: columns, length: size.width, foot: scene.center.x,
-                 fullDepth: SuccessWave.glowWidth, phase: 2.1, coordinate: column, position: alongWidth,
-                 rect: { CGRect(x: CGFloat($0) * columnWidth, y: 0, width: columnWidth, height: $1) },
-                 gradient: { (CGPoint(x: 0, y: $0.minY), CGPoint(x: 0, y: $0.maxY)) },
-                 onWall: { CGRect(x: $0, y: 0, width: $1 - $0, height: thickness) },
-                 wallPoint: { CGPoint(x: $0, y: 0) })
+        // One band: the colours along the edge, seen through the band's fade into the sheet.
+        func fillBand(depth: CGFloat, stops: [Gradient.Stop]) {
+            let rect = edge.band(depth: depth)
+            guard rect.width > 0, rect.height > 0 else { return }
+            var band = context
+            let fade = Gradient(stops: SuccessWaveGlow.falloff.map {
+                .init(color: .black.opacity($0.share), location: $0.location)
+            })
+            band.clipToLayer { layer in
+                layer.fill(Path(rect), with: .linearGradient(fade, startPoint: edge.point(0, 0),
+                                                             endPoint: edge.point(0, depth)))
+            }
+            band.fill(Path(rect), with: .linearGradient(Gradient(stops: stops), startPoint: edge.point(0, 0),
+                                                        endPoint: edge.point(edge.length, 0)))
+        }
 
-        // Sides are measured from the bottom upwards.
-        let rows = max(Int((size.height / step).rounded(.up)), 1)
-        let rowHeight = size.height / CGFloat(rows)
-        let row: (Int) -> CGFloat = { size.height - (CGFloat($0) + 0.5) * rowHeight }
-        let alongHeight: (Int) -> Double = { (Double($0) + 0.5) / Double(rows) }
-        let rowTop: (Int) -> CGFloat = { size.height - CGFloat($0 + 1) * rowHeight }
-        drawEdge(.leading, count: rows, length: size.height, foot: scene.center.y,
-                 fullDepth: SuccessWave.glowWidth, phase: 3.8, coordinate: row, position: alongHeight,
-                 rect: { CGRect(x: 0, y: rowTop($0), width: $1, height: rowHeight) },
-                 gradient: { (CGPoint(x: $0.minX, y: 0), CGPoint(x: $0.maxX, y: 0)) },
-                 onWall: { CGRect(x: 0, y: $0, width: thickness, height: $1 - $0) },
-                 wallPoint: { CGPoint(x: 0, y: $0) })
-        drawEdge(.trailing, count: rows, length: size.height, foot: scene.center.y,
-                 fullDepth: SuccessWave.glowWidth, phase: 5.9, coordinate: row, position: alongHeight,
-                 rect: { CGRect(x: size.width - $1, y: rowTop($0), width: $1, height: rowHeight) },
-                 gradient: { (CGPoint(x: $0.maxX, y: 0), CGPoint(x: $0.minX, y: 0)) },
-                 onWall: { CGRect(x: size.width - thickness, y: $0, width: thickness, height: $1 - $0) },
-                 wallPoint: { CGPoint(x: 0, y: $0) })
-    }
-
-    fileprivate static func fillStrip(_ rect: CGRect, from edge: CGPoint, to inner: CGPoint,
-                                  falloff: Gradient, opacity: Double, in context: GraphicsContext) {
-        guard opacity > 0.004, rect.width > 0, rect.height > 0 else { return }
-        var strip = context
-        strip.opacity = opacity
-        strip.fill(Path(rect), with: .linearGradient(falloff, startPoint: edge, endPoint: inner))
+        for band in 0..<bands where strongest[band] * strength > 0.004 {
+            fillBand(depth: SuccessWaveGlow.bandDepths[band], stops: (0..<count).map { index in
+                let tint = SuccessWaveGlow.bandTint(band, drift: drifts[index], style: style)
+                return .init(color: tint.color.opacity(strength * shares[band][index]), location: locations[index])
+            })
+        }
+        if hottest * strength > 0.004 {
+            fillBand(depth: SuccessWaveGlow.hotDepth, stops: (0..<count).map { index in
+                .init(color: style.glowHot.color.opacity(strength * hot[index]), location: locations[index])
+            })
+        }
+        let lineStrength = style.coreOpacity * frame.glowOpacity
+        if brightest * lineStrength > 0.02 {
+            let onWall = Path(edge.band(depth: SuccessWaveCollision.lineWidth))
+            let start = edge.point(0, 0)
+            let end = edge.point(edge.length, 0)
+            let lineTint = style.glowHot.mixed(with: .init(red: 1, green: 1, blue: 1), by: style.coreWhiteness)
+            context.fill(onWall, with: .linearGradient(Gradient(stops: (0..<count).map { index in
+                .init(color: lineTint.color.opacity(lineStrength * line[index]), location: locations[index])
+            }), startPoint: start, endPoint: end))
+        }
     }
 
     /// The dots: small discs, white on a dark sheet and deep green on a light one.
@@ -877,15 +998,6 @@ struct SuccessWaveView: View {
             context.fill(Path(ellipseIn: rect), with: .color(color.opacity(placement.opacity * style.dotOpacity)))
         }
     }
-
-    /// From the sheet's edge inwards: full strength, a quick drop, a long tail.
-    fileprivate static func glowGradient(strength: Double) -> Gradient {
-        Gradient(stops: [
-            .init(color: green.opacity(strength), location: 0),
-            .init(color: green.opacity(strength * 0.4), location: 0.3),
-            .init(color: green.opacity(0), location: 1),
-        ])
-    }
 }
 
 /// Draws one moment of the wave, the glow and the dots while the operation is
@@ -901,7 +1013,7 @@ struct SuccessWaveWarmUpView: View {
 
     /// Faint enough not to be seen, present enough to be drawn.
     static let opacity = 0.01
-    /// A moment when the ring, the ripples, the glow and the dots are all on
+    /// A moment when the ring, the glow and the dots are all on
     /// the sheet: the ring has met the walls and is still short of the corners.
     static var sampleMoment: TimeInterval { SuccessWave.delay + SuccessWave.travelDuration * 0.45 }
 

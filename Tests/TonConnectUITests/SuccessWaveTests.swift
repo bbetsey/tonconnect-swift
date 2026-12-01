@@ -247,8 +247,8 @@ struct SuccessWaveTests {
         let top = strips(on: .top)
         let bottom = strips(on: .bottom)
         #expect(meanDepth(top) < meanDepth(bottom))
-        let topStrength = top.map(\.strength).max() ?? 1
-        let bottomStrength = bottom.map(\.strength).min() ?? 0
+        let topStrength = top.reduce(0.0) { $0 + $1.strength } / Double(top.count)
+        let bottomStrength = bottom.reduce(0.0) { $0 + $1.strength } / Double(bottom.count)
         #expect(topStrength < bottomStrength)
     }
 
@@ -441,7 +441,7 @@ struct SuccessWaveTests {
         #expect(reveal(unevenness: 5) == reveal(unevenness: 1))
     }
 
-    @Test func testWallFlashesWhereItIsHitAndTheGlowRecoils() throws {
+    @Test func testWallFlashesWhereItIsHitAndNothingComesBack() throws {
         #expect(SuccessWaveCollision.flash(age: -0.01, along: 0) == 0)
         #expect(SuccessWaveCollision.flash(age: 0, along: 0) == 1)
         #expect(SuccessWaveCollision.flash(age: 0, along: 60) < 0.6)
@@ -452,25 +452,135 @@ struct SuccessWaveTests {
         let afterBottom = try arrival(on: walls.bottom, along: 0, time: walls.bottom.impactTime + 0.02)
         #expect(afterTop.flash > afterBottom.flash)
         #expect(afterTop.line > 0)
-        // Deep where it has just arrived, settling shallower.
         let later = try arrival(on: walls.top, along: 0, time: walls.top.impactTime + 0.25)
-        #expect(afterTop.swell > SuccessWaveCollision.recoilDepth / 2)
-        #expect(later.swell < afterTop.swell / 3)
         #expect(later.flash < afterTop.flash / 3)
+        // No recoil: once a place is lit it is lit in full, neither deeper nor
+        // stronger for having just been reached.
+        #expect(later.reveal == 1)
+        let strip = SuccessWaveLanding.Strip(depth: 1, strength: 0.5)
+        let settled = SuccessWaveGlow.sample(strip: strip, arrival: .init(reveal: 1, flash: 0, line: 0),
+                                             fullDepth: 100, along: 200, length: 400)
+        let flashing = SuccessWaveGlow.sample(strip: strip, arrival: .init(reveal: 1, flash: 1, line: 1),
+                                              fullDepth: 100, along: 200, length: 400)
+        #expect(settled.depth == 100)
+        #expect(flashing.depth == settled.depth)
         // The bright line is the flash's: none far from the point of impact.
         #expect(try arrival(on: walls.top, along: 190, time: SuccessWave.travelDuration - 0.01).line < 0.01)
     }
 
-    @Test func testRippleComesBackOffAWallAndIsSoonGone() {
-        let top = walls.top
-        #expect(SuccessWaveCollision.rebound(radius: top.distance - 1, wall: top) == 0)
-        let atImpact = SuccessWaveCollision.rebound(radius: top.distance + 0.001, wall: top)
-        #expect(isClose(atImpact, SuccessWaveCollision.reboundStrength, tolerance: 1e-3))
-        let later = SuccessWaveCollision.rebound(radius: top.distance + 3 * SuccessWaveCollision.reboundReach, wall: top)
-        #expect(later < atImpact / 10)
-        // A farther wall gives a fainter ripple.
-        let bottom = walls.bottom
-        #expect(SuccessWaveCollision.rebound(radius: bottom.distance + 0.001, wall: bottom) < atImpact)
+    // MARK: - the glow's bands
+
+    @Test func testBandSharesAddUpAndStraddleTheDepth() {
+        let depths = SuccessWaveGlow.bandDepths
+        #expect(depths == depths.sorted())
+        #expect(depths.count >= 5)
+        for depth in stride(from: CGFloat(0), through: 400, by: 3.5) {
+            let shares = SuccessWaveGlow.bandShares(forDepth: depth)
+            #expect(shares.count == depths.count)
+            #expect(isClose(shares.reduce(0, +), 1))
+            #expect(shares.allSatisfy { $0 >= 0 && $0 <= 1 })
+            #expect(shares.filter { $0 > 0 }.count <= 2)
+            // Inside the bands' range the shares weigh out to the depth itself.
+            if let first = depths.first, let last = depths.last, depth >= first, depth <= last {
+                let weighed = zip(shares, depths).reduce(0.0) { $0 + $1.0 * Double($1.1) }
+                #expect(isClose(weighed, Double(depth), tolerance: 1e-6))
+            }
+        }
+        for (index, depth) in depths.enumerated() {
+            #expect(SuccessWaveGlow.bandShares(forDepth: depth)[index] == 1)
+        }
+        #expect(SuccessWaveGlow.bandShares(forDepth: 1)[0] == 1)
+        #expect(SuccessWaveGlow.bandShares(forDepth: 9000)[depths.count - 1] == 1)
+    }
+
+    @Test func testBandSharesChangeWithoutAStep() {
+        // What makes the glow smooth: a small change of depth is a small change of every band.
+        var previous = SuccessWaveGlow.bandShares(forDepth: 0)
+        for depth in stride(from: CGFloat(0.5), through: 360, by: 0.5) {
+            let shares = SuccessWaveGlow.bandShares(forDepth: depth)
+            for (now, before) in zip(shares, previous) {
+                #expect(abs(now - before) < 0.05)
+            }
+            previous = shares
+        }
+        #expect(SuccessWaveGlow.sampleSpacing <= 10)
+        #expect(SuccessWaveGlow.falloff.first?.share == 1)
+        #expect(SuccessWaveGlow.falloff.last?.share == 0)
+        #expect(SuccessWaveGlow.falloff.map(\.share) == SuccessWaveGlow.falloff.map(\.share).sorted(by: >))
+        #expect(SuccessWaveGlow.falloff.map(\.location) == SuccessWaveGlow.falloff.map(\.location).sorted())
+    }
+
+    @Test func testGlowIsThinnedTowardsTheCornersAndWholeBetweenThem() {
+        #expect(SuccessWaveGlow.cornerSoftness(along: 0, length: 400) == SuccessWaveGlow.cornerShare)
+        #expect(SuccessWaveGlow.cornerSoftness(along: 400, length: 400) == SuccessWaveGlow.cornerShare)
+        #expect(SuccessWaveGlow.cornerSoftness(along: 200, length: 400) == 1)
+        #expect(SuccessWaveGlow.cornerSoftness(along: SuccessWaveGlow.cornerDistance, length: 400) == 1)
+        let near = SuccessWaveGlow.cornerSoftness(along: 20, length: 400)
+        #expect(near > SuccessWaveGlow.cornerShare)
+        #expect(near < 1)
+        // Two edges meeting in a corner add up to about one edge's worth, not two.
+        #expect(SuccessWaveGlow.cornerShare * 2 <= 1.2)
+    }
+
+    @Test func testGlowSampleFollowsTheLandingTheArrivalAndTheFlash() {
+        let strip = SuccessWaveLanding.Strip(depth: 0.8, strength: 0.6)
+        func sample(reveal: Double, flash: Double = 0, along: CGFloat = 200) -> SuccessWaveGlow.Sample {
+            SuccessWaveGlow.sample(strip: strip, arrival: .init(reveal: reveal, flash: flash, line: flash),
+                                   fullDepth: 150, along: along, length: 400)
+        }
+        #expect(sample(reveal: 0) == SuccessWaveGlow.Sample(depth: 0, body: 0, hot: 0, line: 0))
+        let whole = sample(reveal: 1)
+        #expect(isClose(Double(whole.depth), 120))
+        #expect(isClose(whole.body, 0.6))
+        #expect(isClose(whole.hot, 0.6 * SuccessWaveGlow.hotShare))
+        #expect(whole.line == 0)
+        // Arriving, it grows inwards from the wall and gains strength.
+        let arriving = sample(reveal: 0.5)
+        #expect(arriving.depth < whole.depth)
+        #expect(arriving.depth > 0)
+        #expect(arriving.body < whole.body)
+        // The flash makes it brighter and hotter, never deeper, and draws the line.
+        let flashing = sample(reveal: 1, flash: 1)
+        #expect(flashing.body > whole.body)
+        #expect(flashing.hot == 1)
+        #expect(flashing.line == 1)
+        #expect(flashing.depth == whole.depth)
+        // At a corner there is less of it and no line.
+        let corner = sample(reveal: 1, flash: 1, along: 0)
+        #expect(corner.body < flashing.body)
+        #expect(corner.line == 0)
+    }
+
+    @Test func testGlowsGreenVariesAlongTheOutlineAndIntoTheSheet() {
+        var drifts: [Double] = []
+        for step in 0...40 {
+            let drift = SuccessWaveGlow.drift(along: Double(step) / 40, time: 0.4, phase: 0.9)
+            #expect(drift >= 0 && drift <= 1)
+            drifts.append(drift)
+        }
+        #expect((drifts.max() ?? 0) - (drifts.min() ?? 0) > 0.3)
+        // Slow: neighbouring places are nearly the same colour.
+        for (now, before) in zip(drifts.dropFirst(), drifts) {
+            #expect(abs(now - before) < 0.08)
+        }
+        #expect(SuccessWaveGlow.drift(along: 0.3, time: 0.4, phase: 0.9) != SuccessWaveGlow.drift(along: 0.3, time: 0.9, phase: 0.9))
+        for style in [SuccessWave.Style.dark, .light] {
+            #expect(SuccessWaveGlow.bandTint(0, drift: 0, style: style) == style.glowBody)
+            #expect(SuccessWaveGlow.bandTint(0, drift: 1, style: style) == style.glowDrift)
+            // Deeper bands are a deeper green; the hot edge is the lightest and yellowest.
+            let shallow = SuccessWaveGlow.bandTint(0, drift: 0.5, style: style)
+            let deep = SuccessWaveGlow.bandTint(SuccessWaveGlow.bandDepths.count - 1, drift: 0.5, style: style)
+            #expect(deep.green < shallow.green)
+            #expect(deep.red <= shallow.red)
+            #expect(style.glowHot.red > style.glowBody.red)
+            #expect(style.glowHot.green > style.glowBody.green)
+            #expect(style.glowHot != style.glowBody)
+        }
+        let half = SuccessWaveGlow.Tint(red: 0, green: 0, blue: 0)
+            .mixed(with: .init(red: 1, green: 0.5, blue: 0.2), by: 0.5)
+        #expect(half == SuccessWaveGlow.Tint(red: 0.5, green: 0.25, blue: 0.1))
+        #expect(SuccessWave.Style.dark.glowBody.mixed(with: .init(red: 1, green: 1, blue: 1), by: 7)
+                == SuccessWaveGlow.Tint(red: 1, green: 1, blue: 1))
     }
 
     // MARK: - geometry
