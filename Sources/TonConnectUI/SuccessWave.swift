@@ -366,6 +366,7 @@ struct SuccessWaveView: View {
                 let elapsed = context.date.timeIntervalSince(start)
                 let style = SuccessWave.Style.style(for: colorScheme)
                 Canvas { context, size in
+                    print("TEMP frame \(elapsed) \(CACurrentMediaTime()) \(size.width) \(size.height) \(center.x) \(center.y)")
                     if style.isAdditive { context.blendMode = .plusLighter }
                     let reach = SuccessWave.reachRadius(from: center, in: size)
                     if let frame = SuccessWave.frame(at: elapsed, from: startRadius, reach: reach) {

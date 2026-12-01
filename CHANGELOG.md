@@ -92,12 +92,21 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 - The picker's controls are drawn as upstream draws them. The round buttons in
   the header are 44pt circles: Liquid Glass on iOS 26 and later, a light chip
   with a soft shadow below. The close button of the operation sheet is the
-  same 44pt circle, where it was 32pt.
+  same 44pt circle, where it was 32pt, and below iOS 26 the same light chip
+  as the picker's, where it was a grey disc. The glyphs on those circles (close,
+  back and the home screen's QR) are upstream's icons, drawn at 22pt, where
+  they were SF Symbols; so are the QR glyph on "Show QR Code" and the arrow
+  on Retry. "Connect Telegram" is drawn as upstream's Telegram button on
+  every iOS version: Telegram's blue, a light wash fading down from the top,
+  a bright top rim, a faint light outline and a soft glow of its own blue
+  below. It was the app's accent colour, as Liquid Glass on iOS 26 and later.
 - While an operation waits for the wallet, the sheet shows the connected
   wallet's icon in the ring with the running segment, as upstream's does,
   where it showed a spinner; the spinner remains for a wallet the list does
-  not know. "Open wallet" is a light accent pill. Retry, Show QR Code and
-  "Get" are blue pills; Open Link, Copy Link, Gram Wallet's button and "Other
+  not know. "Open wallet", Retry, Show QR Code and "Get" are blue pills
+  sized as upstream's buttons: "Open wallet", Retry and Show QR Code have a
+  light top edge, "Get" has none, and after a failed attempt Retry is
+  filled with the blue; Open Link, Copy Link, Gram Wallet's button and "Other
   wallets" are neutral pills. The wallet's name and "Get" sit in a card of
   their own above the sheet's bottom edge, and "Get" is a button, where it
   was a text link on a grey bar across the sheet.
@@ -129,9 +138,12 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   white square laid over them. The code uses error-correction level L, as
   upstream does, where it used H; a connect link now needs a version 11 or 12
   code instead of 18 or 19, so the modules are larger at the same card size.
-- The sheet's compact height follows the content on the home screen and on
-  the QR screens opened from it, instead of the fixed half-screen `.medium`
-  detent.
+- The sheet's compact height follows the content on the home screen, and on
+  the wallet and QR screens opened from it, instead of the fixed half-screen
+  `.medium` detent. The wallet screen is laid out with upstream's spacing: its
+  icon, text and buttons sit under the title instead of floating in the middle
+  of a sheet as tall as the home screen, and on the full-height sheet reached
+  from All Wallets they sit under the title too.
 - The wallet registry is fetched from `https://config.ton.org/wallets-v2.json`
   instead of the `ton-blockchain/wallets-list` repository on GitHub; the
   registry's icons are served from `config.ton.org` too. The bundled snapshot

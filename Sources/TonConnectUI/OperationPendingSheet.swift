@@ -102,13 +102,9 @@ private struct OperationSheet: View {
                tonConnect.opensWalletAutomatically,
                let link = walletReturnLink {
                 Button { openWalletLink(link, fallback: openURL) } label: {
-                    // Upstream's light pill: accent text on a faint accent fill.
-                    Text("Open wallet")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 16)
-                        .frame(height: 36)
-                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                    // Upstream's action modal uses its default `Button` here,
+                    // as the picker does for Retry.
+                    SmallPill(title: "Open wallet", appearance: .primary)
                 }
                 .tcPressScale(PressScale.smallButton)
                 .padding(.bottom, 24)
@@ -120,13 +116,16 @@ private struct OperationSheet: View {
         // column, so the icon and its texts are centred in the whole sheet.
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 17, weight: .medium))
+                // Upstream's `CloseIcon`, at the sheet's 22pt (the modal's
+                // `CloseButtonStyled` is a `sheetIconButton` too).
+                TCGlyph.close.view
+                    .frame(width: TCGlyph.sheetIconSide, height: TCGlyph.sheetIconSide)
                     .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
                     .tcCircleGlassBackground()
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Close")
             .padding(.top, 16)
             .padding(.trailing, 16)
         }
@@ -164,6 +163,7 @@ private struct OperationSheet: View {
         }
         .presentationDetents([.height(360)])
         .presentationDragIndicator(.hidden)
+        .tcSheetBackground()
         .animation(operationAnimation, value: tonConnect.operation)
         .onAppear { loader.load() }
         // The timing conductor. id = operation: a state change cancels the old task
@@ -335,7 +335,7 @@ private struct OperationProgressView: View {
                     .multilineTextAlignment(.center)
                 Text("It will only take a moment.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .tcSecondaryText()
                     .padding(.top, 4)
             }
             .transition(SuccessMorph.pendingTexts(reduceMotion: reduceMotion))
@@ -387,7 +387,7 @@ private struct OperationProgressView: View {
         if !message.isEmpty {
             Text(message)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .tcSecondaryText()
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)

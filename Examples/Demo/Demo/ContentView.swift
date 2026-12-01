@@ -20,6 +20,12 @@ struct ContentView: View {
     // compared after a rebuild.
     @AppStorage("pickerIsCompact") private var pickerIsCompact = false
     @AppStorage("pickerWithSecondaryButton") private var pickerWithSecondaryButton = false
+    #if DEBUG
+    // EXPERIMENT: the key of `SurfaceStyle` in TonConnectUI — no Liquid Glass
+    // anywhere in the package when on. Read when a view is drawn, so a sheet
+    // opened after the change shows it.
+    @AppStorage("TonConnectUI.experiment.flatSurfaces") private var flatSurfaces = false
+    #endif
 
     private var isConnected: Bool { tonConnect.account != nil }
 
@@ -58,6 +64,11 @@ struct ContentView: View {
                 isCompact: pickerIsCompact,
                 withSecondaryButton: pickerWithSecondaryButton
             ))
+            #if DEBUG
+            // A new button when the surfaces change: the package reads the
+            // setting when it draws, and nothing else would redraw the button.
+            .id(flatSurfaces)
+            #endif
             if !isConnected {
                 Text("Connect your wallet to try the full flow")
                     .font(.caption)
@@ -74,6 +85,9 @@ struct ContentView: View {
             presetPreview("Options for the sheet the connect button opens")
             Toggle("Compact picker", isOn: $pickerIsCompact)
             Toggle("Gram Wallet button", isOn: $pickerWithSecondaryButton)
+            #if DEBUG
+            Toggle("Flat surfaces", isOn: $flatSurfaces)
+            #endif
         }
     }
 
