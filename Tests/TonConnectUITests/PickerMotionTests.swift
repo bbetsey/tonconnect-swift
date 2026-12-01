@@ -158,21 +158,21 @@ struct PickerMotionTests {
 
     @Test func testGramWalletTileInRowGlowsAndShines() throws {
         let wallets = try RankFixtures.wallets([("telegram", nil), ("gramwallet", nil), ("tonkeeper", nil)])
-        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: false)
+        let layout = WalletPickerHomeLayout(wallets: wallets)
         let gram = try #require(layout.rowWallets.first { $0.appName == "gramwallet" })
         #expect(layout.rowIconEffects(for: gram) == .init(glows: true, shines: true))
     }
 
     @Test func testOrdinaryTileInRowHasNoEffects() throws {
         let wallets = try RankFixtures.wallets([("telegram", nil), ("gramwallet", nil), ("tonkeeper", nil)])
-        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: false)
+        let layout = WalletPickerHomeLayout(wallets: wallets)
         let keeper = try #require(layout.rowWallets.first { $0.appName == "tonkeeper" })
         #expect(layout.rowIconEffects(for: keeper) == .init())
     }
 
     @Test func testGridShinesGramWalletAndTelegramWithoutGlowBesideTelegram() throws {
         let wallets = try RankFixtures.wallets([("telegram", nil), ("gramwallet", nil), ("tonkeeper", nil)])
-        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: false)
+        let layout = WalletPickerHomeLayout(wallets: wallets)
         let effects = Dictionary(uniqueKeysWithValues: layout.gridWallets.map {
             ($0.appName, layout.gridIconEffects(for: $0))
         })
@@ -183,17 +183,8 @@ struct PickerMotionTests {
 
     @Test func testGridGlowsGramWalletWhenTelegramIsAbsent() throws {
         let wallets = try RankFixtures.wallets([("gramwallet", nil), ("tonkeeper", nil)])
-        let layout = WalletPickerHomeLayout(wallets: wallets, showsSecondaryButton: false)
+        let layout = WalletPickerHomeLayout(wallets: wallets)
         let gram = try #require(layout.gridWallets.first { $0.appName == "gramwallet" })
         #expect(layout.gridIconEffects(for: gram) == .init(glows: true, shines: true))
-    }
-
-    @Test func testGramWalletButtonShinesFaintlyUnlessTransparent() throws {
-        let filled = try #require(try RankFixtures.wallets([("gramwallet", nil)]).first)
-        let transparent = try #require(try RankFixtures.decode(
-            [RankFixtures.json(appName: "gramwallet", ui: #"{ "isButtonTransparent": true }"#)]).first)
-        #expect(WalletPickerHomeLayout.secondaryButtonShines(filled))
-        #expect(!WalletPickerHomeLayout.secondaryButtonShines(transparent))
-        #expect(WalletPickerHomeLayout.secondaryButtonShineOpacity == 0.085)
     }
 }

@@ -24,12 +24,9 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 
 - `WalletPickerPreferences`, passed to `WalletPickerSheet(tonConnect:preferences:)`
   or to `TonConnectButton(_:pickerPreferences:)` for the picker the button
-  opens — upstream's `uiPreferences.withSecondaryButton` and `isCompact`.
-  `withSecondaryButton` gives Gram Wallet its own full-width button under
-  "Connect Telegram" instead of a tile in the row. `isCompact` folds the
-  wallets row away under an "Other wallets" button that shows the row's first
-  icons; the row starts folded each time the picker appears. Both are off by
-  default.
+  opens — upstream's `uiPreferences.isCompact`. `isCompact` folds the wallets
+  row away under an "Other wallets" button that shows the row's first icons;
+  the row starts folded each time the picker appears. Off by default.
 - `WalletsListEntry.rank`, the 1-based place the registry asks for a wallet,
   and `WalletsListEntry.orderedByRank(_:)`, which applies it as upstream does:
   a wallet whose place is taken gets the next free one, and wallets without a
@@ -38,10 +35,6 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   random order among their places; `shufflingRankTies(_:using:)` takes a
   generator, for a repeatable result. Only a positive integer is kept as a
   rank; any other value decodes as `nil` and the entry stays in the list.
-- `WalletsListEntry.ui`, of the new `WalletsListEntry.UIHints`, carries the
-  registry's `ui` object (SDK parity: `WalletInfoUI`). Its one field so far,
-  `isButtonTransparent`, draws Gram Wallet's button without a fill. A malformed
-  `ui` decodes as `nil`; the entry stays.
 - `WalletsListEntry.displayName`: the name without a trailing note in
   parentheses, so "Walt (ex. Wallet)" becomes "Walt". The picker shows it on
   tiles, buttons, titles and captions.
@@ -80,8 +73,8 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 - The picker moves as upstream's modal does. Screens change by a crossfade,
   and the sheet slides to its new height instead of jumping to it. A light
   band crosses "Connect Telegram" twice shortly after the home screen appears,
-  then stops; Gram Wallet's own button shines with it, fainter, and Gram
-  Wallet's tile has a soft blue glow under its icon and a shine of its own.
+  then stops; Gram Wallet's tile has a soft blue glow under its icon and a
+  shine of its own.
   In All Wallets the Gram Wallet and Telegram icons shine, and Gram Wallet
   goes without its glow beside Telegram. Buttons and tiles shrink a little
   while pressed. In compact mode the wallets row fades in under "Other
@@ -92,13 +85,28 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 - The picker's controls are drawn as upstream draws them. The round buttons in
   the header are 44pt circles: Liquid Glass on iOS 26 and later, a light chip
   with a soft shadow below. The close button of the operation sheet is the
-  same 44pt circle, where it was 32pt.
+  same 44pt circle, where it was 32pt, and below iOS 26 the same light chip
+  as the picker's, where it was a grey disc. The glyphs on those circles (close,
+  back and the home screen's QR) are upstream's icons, drawn at 22pt, where
+  they were SF Symbols; so are the QR glyph on "Show QR Code" and the arrow
+  on Retry. "Connect Telegram" is drawn as upstream's Telegram button on
+  every iOS version: Telegram's blue, a light wash fading down from the top,
+  a bright top rim, a faint light outline and a soft glow of its own blue
+  below. It was the app's accent colour, as Liquid Glass on iOS 26 and later.
+- Below iOS 26, where there is no Liquid Glass, the picker and the operation
+  sheet take the colours of `@tonconnect/ui`: solid sheets in #1D2633 in the
+  dark theme and white in the light one, its blue-grey secondary text, and a
+  light chip for the "View all wallets" tile, where they were the system's
+  sheets and greys. On iOS 26 and later they stay the system's Liquid Glass
+  sheets.
 - While an operation waits for the wallet, the sheet shows the connected
   wallet's icon in the ring with the running segment, as upstream's does,
   where it showed a spinner; the spinner remains for a wallet the list does
-  not know. "Open wallet" is a light accent pill. Retry, Show QR Code and
-  "Get" are blue pills; Open Link, Copy Link, Gram Wallet's button and "Other
-  wallets" are neutral pills. The wallet's name and "Get" sit in a card of
+  not know. "Open wallet", Retry, Show QR Code and "Get" are blue pills
+  sized as upstream's buttons: "Open wallet", Retry and Show QR Code have a
+  light top edge, "Get" has none, and after a failed attempt Retry is
+  filled with the blue; Open Link, Copy Link and "Other wallets" are neutral
+  pills. The wallet's name and "Get" sit in a card of
   their own above the sheet's bottom edge, and "Get" is a button, where it
   was a text link on a grey bar across the sheet.
 - On iOS the Telegram diamond, on the home screen and in the universal QR, is
@@ -130,8 +138,12 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   upstream does, where it used H; a connect link now needs a version 11 or 12
   code instead of 18 or 19, so the modules are larger at the same card size.
 - The sheet's compact height follows the content on the home screen and on
-  the QR screens opened from it, instead of the fixed half-screen `.medium`
-  detent.
+  the wallet and QR screens, instead of the fixed half-screen `.medium`
+  detent. A wallet opened from All Wallets takes its own height too: the sheet
+  slides down from full height to it, and back up on Back. The wallet screen
+  is laid out with upstream's spacing: its icon, text and buttons sit under
+  the title instead of floating in the middle of a sheet as tall as the home
+  screen.
 - The wallet registry is fetched from `https://config.ton.org/wallets-v2.json`
   instead of the `ton-blockchain/wallets-list` repository on GitHub; the
   registry's icons are served from `config.ton.org` too. The bundled snapshot
@@ -152,6 +164,44 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   instead of `UnknownError`. The SDK asks for the wallets list as soon as
   `connect` starts instead of on the first request after it; `connect` does not
   wait for the answer, and a request or restore still waits for it, as before.
+- A successful operation no longer swaps the pending screen for a separate
+  result with confetti. The wallet's icon on the operation sheet becomes the
+  result itself: the pending texts and "Open wallet" are drawn into the icon
+  as they fade, a multitude of small dots gathers into a halo round it, and
+  the icon moves to the middle of the sheet, squeezed on the way. Its waiting
+  ring closes and turns green, its shape rounds off into a circle, and the
+  picture dissolves into a green disc with a white checkmark. As it arrives
+  the badge springs out past its size and settles, the dots are thrown
+  outward across the sheet, and a green wave leaves the ring and runs into
+  the sheet's edges instead of passing through them: it flattens against each
+  edge in turn, the nearest first, and dies there: nothing comes back off the
+  edge. The edge flashes where it is hit and a wide glow runs along it from
+  that point towards the corners. The glow is what is left of the wave: it
+  reaches deep into the sheet, unevenly, like liquid thrown at the walls,
+  deepest along the bottom, higher up one side than the other, with a wavy
+  inner edge that sinks back as it fades, and its green is not one colour: a
+  light yellow-green on the edge itself, a deeper green inwards, drifting
+  slowly along the outline. It is gone 1.3 seconds after the success. The
+  title comes out from under the badge after
+  the wave, and the haptic fires as the wave leaves. The dots are white on a
+  dark sheet and deep green on a light one. A wallet the list does not know
+  has its spinner turn into the badge the same way. With Reduce Motion on
+  nothing travels, nothing is squeezed and there are no dots and no wave: the
+  badge fades in at its place and the title changes.
+- The operation sheet's other outcomes follow the same scheme instead of
+  replacing the pending screen with a separate one: the pending texts are
+  drawn into the wallet's icon, the dots gather, and the icon rounds off into
+  a circle of the outcome's colour with its own glyph. What follows differs,
+  and the wave is kept for a success. Declined in the wallet: a grey circle
+  with a cross, the ring opens and dissolves, and the dots fall and fade
+  (it used to be an orange raised hand). A wallet error: a red circle with an
+  exclamation mark, a short red pulse that dies about a third of the sheet
+  away, and one damped sideways shake of the badge with the error haptic. A
+  lost connection: an orange circle with a no-connection glyph in a ring
+  broken into dashes (it used to be red); "Retry" plays the change backwards
+  into the pending screen rather than opening a new one. Every title, message,
+  button and haptic is as before. With Reduce Motion on the badge is replaced
+  in place and the text changes, with no dots, pulse or shake.
 
 ### Removed
 
@@ -162,6 +212,18 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 
 ### Fixed
 
+- The wallet picker is usable in landscape on an iPhone. The sheet fills the
+  short screen there, so its screens scroll under a header that stays put,
+  its round buttons and title included: the QR screens' Open Link and
+  Copy Link, and the bottom of the home screen, were out of reach. Its content
+  keeps clear of the sensor housing and the screen's rounded corners at the
+  sides, and of the home indicator at the bottom, and it is a centred column
+  no wider than 440pt, as upstream's sheet is, with the header's round buttons
+  at the sheet's corners; All Wallets keeps its four columns. Turning the phone
+  while the picker is open leaves it at the right height for the new
+  orientation. The operation sheet's texts and buttons keep to the same 440pt
+  column, while its success wave still spans the whole sheet. Portrait is
+  unchanged: no iPhone is wider than 440pt there.
 - `TonConnectNativeEngine` could still hand a wallet reply without an `id` to
   the one request in flight after a cancelled request, the case 1.0.1 closed:
   the next `sendTransaction` or `signData` returned the answer meant for the

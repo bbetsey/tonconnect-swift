@@ -16,6 +16,16 @@ targets:
       properties:
         CFBundleDisplayName: TC Demo
         UILaunchScreen: {}
+        # The demo rotates: it is how the package is checked in landscape.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         CFBundleURLTypes:
           - CFBundleURLName: com.tonconnect.swift.example
             CFBundleURLSchemes: [tcdemo]   # groundwork for a ret=url return strategy; the app currently uses ret=back
