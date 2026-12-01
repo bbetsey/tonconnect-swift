@@ -9,19 +9,32 @@
 /* Begin PBXBuildFile section */
 		0959F7DC61FB22D520F7BBB1 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E804FFA211444B31EEB8E8F5 /* ContentView.swift */; };
 		0B37175D2F78FC0F12E98E83 /* CompositionRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEF35652F5BF76BD005E64AC /* CompositionRoot.swift */; };
+		27D22EA5CF637CF919887613 /* WalletCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BDEAF56C079062A01020D83 /* WalletCard.swift */; };
 		35C47B2B2E19EFD8F23EF916 /* TonConnectCore in Frameworks */ = {isa = PBXBuildFile; productRef = AB55920A7C137ECB2CBB3B06 /* TonConnectCore */; };
+		4F6DC44BEF51D10EB4CC4048 /* DemoStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E881B1C680724B7D88981A7 /* DemoStyle.swift */; };
 		786D7031A5B76AB38863E213 /* Previews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 875836C54A23207732C0CF79 /* Previews.swift */; };
 		8895D13F62329C00D7EC66E3 /* TonConnectUI in Frameworks */ = {isa = PBXBuildFile; productRef = 4F03BA1A1DD475B7E12FD32D /* TonConnectUI */; };
 		88A73B41EC5B5871BE7776A3 /* DemoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 403665714F0F82EC4EB9AC11 /* DemoApp.swift */; };
 		902946A0FC82B826ADA67CC6 /* TonConnectSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 386FDDA6A11A2E6592FF8020 /* TonConnectSDK */; };
+		CEDF9CC9EEAA23BEA5FAC904 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E30BA7271EB3F3F6BFA2E807 /* Assets.xcassets */; };
+		D1485A76EB6D5900EDC07601 /* ActionsList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B46DB5C0E02D0AE1F8AF442 /* ActionsList.swift */; };
+		D95AD28E0B04FC4ABD229D46 /* ResultsLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4295E3B0D25C4B3F5E52A810 /* ResultsLog.swift */; };
+		DFE43F97039367027121920D /* Playground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E81BC6D1B0EE8851F0F6E58 /* Playground.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		338CB7BA006D6FCFC05481E3 /* Demo.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Demo.xcconfig; sourceTree = "<group>"; };
 		3A226E443F31E591F7687A46 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		403665714F0F82EC4EB9AC11 /* DemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoApp.swift; sourceTree = "<group>"; };
-		55E12D083A94B5E19864E11C /* TonConnect */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TonConnect; path = ../..; sourceTree = SOURCE_ROOT; };
+		4295E3B0D25C4B3F5E52A810 /* ResultsLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultsLog.swift; sourceTree = "<group>"; };
+		4BDEAF56C079062A01020D83 /* WalletCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletCard.swift; sourceTree = "<group>"; };
+		4E881B1C680724B7D88981A7 /* DemoStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoStyle.swift; sourceTree = "<group>"; };
+		5E81BC6D1B0EE8851F0F6E58 /* Playground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playground.swift; sourceTree = "<group>"; };
+		6B37F57BD4AA2E51C49DBFD4 /* tonconnect-swift */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "tonconnect-swift"; path = ../..; sourceTree = SOURCE_ROOT; };
 		875836C54A23207732C0CF79 /* Previews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Previews.swift; sourceTree = "<group>"; };
-		E158E1D8DDD5F3DC89B171A3 /* Demo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Demo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8B46DB5C0E02D0AE1F8AF442 /* ActionsList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionsList.swift; sourceTree = "<group>"; };
+		E158E1D8DDD5F3DC89B171A3 /* Demo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Demo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E30BA7271EB3F3F6BFA2E807 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E804FFA211444B31EEB8E8F5 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		EEF35652F5BF76BD005E64AC /* CompositionRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompositionRoot.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -43,9 +56,17 @@
 		18C0F436F671F250CAEFD15D /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				55E12D083A94B5E19864E11C /* TonConnect */,
+				6B37F57BD4AA2E51C49DBFD4 /* tonconnect-swift */,
 			);
 			name = Packages;
+			sourceTree = "<group>";
+		};
+		7B3292694435DA40438E473F /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				338CB7BA006D6FCFC05481E3 /* Demo.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		89EED0D913153940931D2FE8 /* Products */ = {
@@ -59,11 +80,17 @@
 		E3B4D1D5BF2C08ECE550C978 /* Demo */ = {
 			isa = PBXGroup;
 			children = (
+				8B46DB5C0E02D0AE1F8AF442 /* ActionsList.swift */,
+				E30BA7271EB3F3F6BFA2E807 /* Assets.xcassets */,
 				EEF35652F5BF76BD005E64AC /* CompositionRoot.swift */,
 				E804FFA211444B31EEB8E8F5 /* ContentView.swift */,
 				403665714F0F82EC4EB9AC11 /* DemoApp.swift */,
+				4E881B1C680724B7D88981A7 /* DemoStyle.swift */,
 				3A226E443F31E591F7687A46 /* Info.plist */,
+				5E81BC6D1B0EE8851F0F6E58 /* Playground.swift */,
 				875836C54A23207732C0CF79 /* Previews.swift */,
+				4295E3B0D25C4B3F5E52A810 /* ResultsLog.swift */,
+				4BDEAF56C079062A01020D83 /* WalletCard.swift */,
 			);
 			path = Demo;
 			sourceTree = "<group>";
@@ -71,6 +98,7 @@
 		E5BB6DC2E977B912CC1AF702 = {
 			isa = PBXGroup;
 			children = (
+				7B3292694435DA40438E473F /* Config */,
 				E3B4D1D5BF2C08ECE550C978 /* Demo */,
 				18C0F436F671F250CAEFD15D /* Packages */,
 				89EED0D913153940931D2FE8 /* Products */,
@@ -85,6 +113,7 @@
 			buildConfigurationList = 67F59FA59F734371A2570797 /* Build configuration list for PBXNativeTarget "Demo" */;
 			buildPhases = (
 				A1DCA12CEE65932D9EECDBA4 /* Sources */,
+				8FD56D2DF89AB77E7A1E07F0 /* Resources */,
 				F85CE95CC7B9E76D63880B75 /* Frameworks */,
 			);
 			buildRules = (
@@ -108,7 +137,9 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+				};
 			};
 			buildConfigurationList = 388F02421550F69BF7947B85 /* Build configuration list for PBXProject "Demo" */;
 			developmentRegion = en;
@@ -120,7 +151,7 @@
 			mainGroup = E5BB6DC2E977B912CC1AF702;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				99617921FA4BFF1BEEBE89CD /* XCLocalSwiftPackageReference "../.." */,
+				7FC3ED84C33E6DC387F1A8E6 /* XCLocalSwiftPackageReference "../.." */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 89EED0D913153940931D2FE8 /* Products */;
@@ -132,15 +163,31 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		8FD56D2DF89AB77E7A1E07F0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CEDF9CC9EEAA23BEA5FAC904 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		A1DCA12CEE65932D9EECDBA4 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1485A76EB6D5900EDC07601 /* ActionsList.swift in Sources */,
 				0B37175D2F78FC0F12E98E83 /* CompositionRoot.swift in Sources */,
 				0959F7DC61FB22D520F7BBB1 /* ContentView.swift in Sources */,
 				88A73B41EC5B5871BE7776A3 /* DemoApp.swift in Sources */,
+				4F6DC44BEF51D10EB4CC4048 /* DemoStyle.swift in Sources */,
+				DFE43F97039367027121920D /* Playground.swift in Sources */,
 				786D7031A5B76AB38863E213 /* Previews.swift in Sources */,
+				D95AD28E0B04FC4ABD229D46 /* ResultsLog.swift in Sources */,
+				27D22EA5CF637CF919887613 /* WalletCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -149,14 +196,16 @@
 /* Begin XCBuildConfiguration section */
 		1E0D38BE0A23451ACF3D4625 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 338CB7BA006D6FCFC05481E3 /* Demo.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Demo/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.tonconnect.swift.example;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -220,14 +269,16 @@
 		};
 		553BCFF4DF4A314DE3D572F3 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 338CB7BA006D6FCFC05481E3 /* Demo.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = Demo/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.tonconnect.swift.example;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -320,7 +371,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		99617921FA4BFF1BEEBE89CD /* XCLocalSwiftPackageReference "../.." */ = {
+		7FC3ED84C33E6DC387F1A8E6 /* XCLocalSwiftPackageReference "../.." */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../..;
 		};
