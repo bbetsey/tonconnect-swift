@@ -145,6 +145,14 @@ extension CompositionRoot {
         }
         return TonConnect(engine: engine, autoRestore: false)
     }
+
+    /// The Playground's outcome previews: a toy wallet ("tonkeeper", for its
+    /// icon) that answers with `outcome`. A fresh one each time, so the
+    /// network outcome's Retry succeeds as it does with the launch arguments.
+    static func makeOutcomePreviewTonConnect(outcome: PreviewEngine.Outcome) -> TonConnect {
+        TonConnect(engine: PreviewEngine(autoConnected: true, walletAppName: "tonkeeper", outcome: outcome),
+                   autoRestore: false)
+    }
 }
 
 private struct DemoPreviewHost: View {

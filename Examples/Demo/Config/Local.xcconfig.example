@@ -1,0 +1,12 @@
+// Your signing settings for running the demo on a device.
+//
+// Copy this file to Local.xcconfig in the same folder and fill it in.
+// Local.xcconfig is ignored by git, so nothing you put there reaches the repo.
+
+// Your Apple Developer team id: the ten characters shown as Team ID under
+// Membership details at developer.apple.com/account.
+// DEVELOPMENT_TEAM = ABCDE12345
+
+// Only if Xcode says the bundle identifier is taken (a personal team needs
+// one no one else has registered): any reverse-DNS name of your own.
+// PRODUCT_BUNDLE_IDENTIFIER = com.example.yourname.tcdemo

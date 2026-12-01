@@ -36,8 +36,30 @@ targets:
         product: TonConnectUI
       - package: TonConnect
         product: TonConnectSDK
+    # The bundle identifier and the signing team live in Config/Demo.xcconfig,
+    # not under `settings` below: a value set here would override the xcconfig,
+    # and with it your own Config/Local.xcconfig (ignored by git), which is where
+    # a team goes to run the demo on a phone. See README, "Running it on a device".
+    configFiles:
+      Debug: Config/Demo.xcconfig
+      Release: Config/Demo.xcconfig
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: com.tonconnect.swift.example
-      # No DEVELOPMENT_TEAM on purpose: set your own in Xcode under Signing &
-      # Capabilities when you build this onto a device. CI builds with
-      # CODE_SIGNING_ALLOWED=NO and needs none.
+      # The package's blue as the app's accent (Assets.xcassets/AccentColor);
+      # TonConnectButton draws its capsule in the app's accent colour.
+      ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+schemes:
+  # Shared and tracked, so the scheme never depends on anyone's Xcode state.
+  Demo:
+    build:
+      targets:
+        Demo: all
+    run:
+      config: Debug
+      # The toy engine's launch arguments, off by default; tick them in
+      # Edit Scheme > Run > Arguments to start connected (see README).
+      commandLineArguments:
+        "-previewEngine": false
+        "-previewWallet tonkeeper": false
+        "-previewOutcome success": false
+    archive:
+      config: Release

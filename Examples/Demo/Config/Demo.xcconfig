@@ -1,0 +1,13 @@
+// Build settings of the Demo target. Tracked; the same for everyone.
+//
+// Signing is left to a file of your own, Local.xcconfig next to this one, which
+// git ignores: copy Local.xcconfig.example to Local.xcconfig and put your team
+// in it to run the demo on a phone. Without it the app builds for the simulator,
+// and CI builds it with CODE_SIGNING_ALLOWED=NO.
+
+PRODUCT_BUNDLE_IDENTIFIER = com.tonconnect.swift.example
+// No DEVELOPMENT_TEAM here: it comes from Local.xcconfig, or not at all.
+
+// Last, so that whatever it sets wins over the lines above. The `?` makes it
+// optional: no file, no error.
+#include? "Local.xcconfig"

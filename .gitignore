@@ -10,3 +10,7 @@ DerivedData/
 # JS build tooling (Tools/jsbridge) — the bundle it produces IS checked in,
 # its dependencies are not.
 node_modules/
+
+# Your own signing settings for running the demo on a device
+# (copy of Examples/Demo/Config/Local.xcconfig.example).
+Examples/Demo/Config/Local.xcconfig
