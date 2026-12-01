@@ -141,7 +141,8 @@ struct SuccessWaveTests {
         #expect(SuccessDots.placement(of: dot, at: 0) == nil)
         #expect(SuccessDots.placement(of: dot, at: SuccessDots.gatherStart - 0.001) == nil)
         #expect(SuccessDots.placement(of: dot, at: SuccessDots.end) == nil)
-        #expect(SuccessDots.end == SuccessWave.duration)
+        #expect(isClose(SuccessDots.end, SuccessWave.duration + SuccessDots.lingerDuration))
+        #expect(SuccessDots.end < 1.8)
         #expect(SuccessDots.scatterStart == SuccessMorph.waveDelay)
     }
 
@@ -242,7 +243,7 @@ struct SuccessWaveTests {
             corner += Double(SuccessWaveLanding.strip(on: .bottom, at: 0.02, time: time, fadeFraction: 0).depth)
             middle += Double(SuccessWaveLanding.strip(on: .bottom, at: 0.5, time: time, fadeFraction: 0).depth)
         }
-        #expect(corner > middle + 20 * 0.25)
+        #expect(corner > middle + 20 * SuccessWaveLanding.cornerPoolDepth / 2)
         let top = strips(on: .top)
         let bottom = strips(on: .bottom)
         #expect(meanDepth(top) < meanDepth(bottom))
@@ -261,6 +262,215 @@ struct SuccessWaveTests {
         #expect(SuccessWaveLanding.climbShare(fadeFraction: 0) == 1)
         #expect(SuccessWaveLanding.climbShare(fadeFraction: 1) == SuccessWaveLanding.sunkClimb)
         #expect(meanDepth(strips(on: .leading, fadeFraction: 1)) < meanDepth(strips(on: .leading, fadeFraction: 0)))
+    }
+
+    // MARK: - the collision with the walls
+
+    /// The operation sheet as the wave meets it on a phone: the badge above
+    /// the middle, so the top is hit first, then the sides, then the bottom.
+    private let sheet = CGSize(width: 402, height: 394)
+    private let badge = CGPoint(x: 201, y: 160)
+    private var sheetReach: CGFloat { SuccessWave.reachRadius(from: badge, in: sheet) }
+    private var walls: SuccessWaveCollision.Walls {
+        SuccessWaveCollision.walls(from: badge, in: sheet, startRadius: start)
+    }
+
+    private func arrival(on wall: SuccessWaveCollision.Wall, along: CGFloat,
+                         time: TimeInterval) throws -> SuccessWaveCollision.Arrival {
+        let frame = try #require(SuccessWave.frame(at: SuccessWave.delay + time, from: start, reach: sheetReach))
+        return SuccessWaveCollision.arrival(on: wall, along: along, time: time, radius: frame.radius,
+                                            unevenness: 0, startRadius: start, reach: sheetReach)
+    }
+
+    @Test func testTravelTimeIsTheInverseOfTheRingsRadius() throws {
+        for step in 0...12 {
+            let time = SuccessWave.travelDuration * Double(step) / 12
+            let frame = try #require(SuccessWave.frame(at: SuccessWave.delay + time, from: start, reach: reach))
+            let back = SuccessWave.travelTime(toRadius: frame.radius, from: start, reach: reach)
+            #expect(isClose(back, time, tolerance: 1e-4))
+        }
+        #expect(SuccessWave.travelTime(toRadius: start - 5, from: start, reach: reach) == 0)
+        #expect(SuccessWave.travelTime(toRadius: landing + 100, from: start, reach: reach) == SuccessWave.travelDuration)
+        for fraction in [0.0, 0.1, 0.37, 0.8, 1.0] {
+            let progress = TimingCurve.easeOut.progress(at: fraction)
+            #expect(isClose(TimingCurve.easeOut.fraction(atProgress: progress), fraction, tolerance: 1e-5))
+        }
+    }
+
+    @Test func testEachWallIsHitAtItsOwnMomentTheNearestFirstAndHardest() {
+        #expect(walls.top.distance == 160)
+        #expect(walls.leading.distance == 201)
+        #expect(walls.trailing.distance == 201)
+        #expect(walls.bottom.distance == 234)
+        #expect(SuccessWaveCollision.nearestWallDistance(from: badge, in: sheet) == 160)
+        #expect(walls.top.impactTime > 0)
+        #expect(walls.top.impactTime < walls.leading.impactTime)
+        #expect(walls.leading.impactTime == walls.trailing.impactTime)
+        #expect(walls.leading.impactTime < walls.bottom.impactTime)
+        // All four are hit before the ring starts fading.
+        #expect(walls.bottom.impactTime < SuccessWave.travelDuration * SuccessWave.waveFadeStart)
+        #expect(walls.top.strength == 1)
+        #expect(walls.leading.strength < 1)
+        #expect(walls.bottom.strength < walls.leading.strength)
+        #expect(walls.bottom.strength > 0.5)
+        for edge in SuccessWaveCollision.Edge.allCases {
+            #expect(walls[edge] == SuccessWaveCollision.wall(edge, from: badge, in: sheet, startRadius: start))
+        }
+    }
+
+    @Test func testBoundaryDistanceFollowsTheSheetsRectangle() {
+        func distance(_ angle: Double) -> Double {
+            Double(SuccessWaveCollision.boundaryDistance(towards: angle, from: badge, in: sheet))
+        }
+        #expect(isClose(distance(0), 201))
+        #expect(isClose(distance(.pi / 2), 234))
+        #expect(isClose(distance(.pi), 201))
+        #expect(isClose(distance(3 * .pi / 2), 160))
+        // Towards the bottom trailing corner: the farthest point of the sheet.
+        #expect(isClose(distance(atan2(234, 201)), Double(sheetReach), tolerance: 1e-6))
+        for step in 0..<90 {
+            let value = distance(2 * .pi * Double(step) / 90)
+            #expect(value >= 160 - 1e-9)
+            #expect(value <= Double(sheetReach) + 1e-9)
+        }
+    }
+
+    @Test func testFrontNeverPassesAWallAndSlowsIntoIt() {
+        let boundary: CGFloat = 200
+        let squash = SuccessWaveCollision.squashWidth
+        var previous: CGFloat = 0
+        let step: CGFloat = 2
+        var previousGain = step
+        for radius in stride(from: CGFloat(0), through: 400, by: step) {
+            let front = SuccessWaveCollision.frontDistance(radius: radius, boundary: boundary)
+            #expect(front <= boundary)
+            #expect(front <= radius)
+            #expect(front >= previous)
+            // It only ever slows.
+            #expect(front - previous <= previousGain + 1e-9)
+            if radius > 0 { previousGain = front - previous }
+            previous = front
+        }
+        #expect(SuccessWaveCollision.frontDistance(radius: 100, boundary: boundary) == 100)
+        #expect(SuccessWaveCollision.frontDistance(radius: boundary - squash, boundary: boundary) == boundary - squash)
+        // Level with the wall it is still a little short of it; it rests on it a squash later.
+        #expect(SuccessWaveCollision.frontDistance(radius: boundary, boundary: boundary) < boundary)
+        #expect(SuccessWaveCollision.frontDistance(radius: boundary + squash, boundary: boundary) == boundary)
+        #expect(SuccessWaveCollision.frontDistance(radius: 5000, boundary: boundary) == boundary)
+        // A wall nearer than the squash is long: no overshoot, nothing negative.
+        #expect(SuccessWaveCollision.frontDistance(radius: 50, boundary: 10) == 10)
+        #expect(SuccessWaveCollision.frontDistance(radius: 50, boundary: 0) == 0)
+    }
+
+    @Test func testFrontOfAGrownRingIsTheSheetsOutline() {
+        for step in 0..<SuccessWaveCollision.directions {
+            let angle = 2 * Double.pi * Double(step) / Double(SuccessWaveCollision.directions)
+            let boundary = SuccessWaveCollision.boundaryDistance(towards: angle, from: badge, in: sheet)
+            let front = SuccessWaveCollision.frontDistance(radius: sheetReach + 100, boundary: boundary)
+            let x = Double(badge.x + front * CGFloat(cos(angle)))
+            let y = Double(badge.y + front * CGFloat(sin(angle)))
+            let onSide = isClose(x, 0) || isClose(x, 402)
+            let onTopOrBottom = isClose(y, 0) || isClose(y, 394)
+            #expect(onSide || onTopOrBottom)
+            #expect(x >= -1e-6 && x <= 402 + 1e-6 && y >= -1e-6 && y <= 394 + 1e-6)
+        }
+    }
+
+    @Test func testRimDiesAwayOnceItRestsOnAWall() {
+        let boundary: CGFloat = 200
+        let rested = boundary + SuccessWaveCollision.squashWidth
+        #expect(SuccessWaveCollision.rimShare(radius: 120, boundary: boundary) == 1)
+        #expect(SuccessWaveCollision.rimShare(radius: rested, boundary: boundary) == 1)
+        let soon = SuccessWaveCollision.rimShare(radius: rested + 10, boundary: boundary)
+        let later = SuccessWaveCollision.rimShare(radius: rested + 60, boundary: boundary)
+        #expect(soon < 1)
+        #expect(later < soon)
+        #expect(later < 0.15)
+        #expect(later > 0)
+    }
+
+    @Test func testSpreadAlongAWallStartsAtTheImpactFastThenSlows() {
+        let wall: CGFloat = 160
+        #expect(SuccessWaveCollision.spread(radius: 100, wallDistance: wall) == 0)
+        #expect(SuccessWaveCollision.spread(radius: wall, wallDistance: wall) == 0)
+        let first = SuccessWaveCollision.spread(radius: wall + 10, wallDistance: wall)
+        let second = SuccessWaveCollision.spread(radius: wall + 20, wallDistance: wall)
+        let third = SuccessWaveCollision.spread(radius: wall + 30, wallDistance: wall)
+        #expect(first > 50)
+        #expect(second - first < first)
+        #expect(third - second < second - first)
+        // A 3-4-5 triangle, and the way back.
+        #expect(isClose(Double(SuccessWaveCollision.spread(radius: 200, wallDistance: 160)), 120))
+        #expect(isClose(Double(SuccessWaveCollision.arrivalRadius(wallDistance: 160, along: 120)), 200))
+    }
+
+    @Test func testGlowStartsAtThePointOfImpactAndRunsToTheCorners() throws {
+        let top = walls.top
+        // Before the impact there is nothing anywhere on the wall.
+        #expect(try arrival(on: top, along: 0, time: top.impactTime - 0.02) == .none)
+        #expect(try arrival(on: top, along: 150, time: top.impactTime - 0.02) == .none)
+        // Just after it the point of impact is lit and a place far along is not.
+        let soon = top.impactTime + 0.03
+        #expect(try arrival(on: top, along: 0, time: soon).reveal > 0)
+        #expect(try arrival(on: top, along: 190, time: soon) == .none)
+        // It runs both ways alike, and reaches the corner in the end.
+        #expect(try arrival(on: top, along: 60, time: soon) == arrival(on: top, along: -60, time: soon))
+        let corner = try arrival(on: top, along: 201, time: SuccessWave.travelDuration - 0.01)
+        #expect(isClose(corner.reveal, 1))
+        // A place only gets more of the glow as time passes.
+        var previous = 0.0
+        for step in 0...30 {
+            let reveal = try arrival(on: top, along: 120, time: 0.59 * Double(step) / 30).reveal
+            #expect(reveal >= previous)
+            previous = reveal
+        }
+        #expect(previous == 1)
+    }
+
+    @Test func testRunAlongAWallIsUneven() throws {
+        let top = walls.top
+        let time = top.impactTime + 0.06
+        let frame = try #require(SuccessWave.frame(at: SuccessWave.delay + time, from: start, reach: sheetReach))
+        func reveal(unevenness: Double) -> Double {
+            SuccessWaveCollision.arrival(on: top, along: 110, time: time, radius: frame.radius,
+                                         unevenness: unevenness, startRadius: start, reach: sheetReach).reveal
+        }
+        // The same place is reached sooner or later by its share of the unevenness.
+        #expect(reveal(unevenness: -1) > reveal(unevenness: 0))
+        #expect(reveal(unevenness: 0) > reveal(unevenness: 1))
+        #expect(reveal(unevenness: 5) == reveal(unevenness: 1))
+    }
+
+    @Test func testWallFlashesWhereItIsHitAndTheGlowRecoils() throws {
+        #expect(SuccessWaveCollision.flash(age: -0.01, along: 0) == 0)
+        #expect(SuccessWaveCollision.flash(age: 0, along: 0) == 1)
+        #expect(SuccessWaveCollision.flash(age: 0, along: 60) < 0.6)
+        #expect(SuccessWaveCollision.flash(age: 0, along: 60) == SuccessWaveCollision.flash(age: 0, along: -60))
+        #expect(SuccessWaveCollision.flash(age: 0.3, along: 0) < 0.12)
+        // The nearest wall flashes hardest.
+        let afterTop = try arrival(on: walls.top, along: 0, time: walls.top.impactTime + 0.02)
+        let afterBottom = try arrival(on: walls.bottom, along: 0, time: walls.bottom.impactTime + 0.02)
+        #expect(afterTop.flash > afterBottom.flash)
+        #expect(afterTop.line > 0)
+        // Deep where it has just arrived, settling shallower.
+        let later = try arrival(on: walls.top, along: 0, time: walls.top.impactTime + 0.25)
+        #expect(afterTop.swell > SuccessWaveCollision.recoilDepth / 2)
+        #expect(later.swell < afterTop.swell / 3)
+        #expect(later.flash < afterTop.flash / 3)
+        // The bright line is the flash's: none far from the point of impact.
+        #expect(try arrival(on: walls.top, along: 190, time: SuccessWave.travelDuration - 0.01).line < 0.01)
+    }
+
+    @Test func testRippleComesBackOffAWallAndIsSoonGone() {
+        let top = walls.top
+        #expect(SuccessWaveCollision.rebound(radius: top.distance - 1, wall: top) == 0)
+        let atImpact = SuccessWaveCollision.rebound(radius: top.distance + 0.001, wall: top)
+        #expect(isClose(atImpact, SuccessWaveCollision.reboundStrength, tolerance: 1e-3))
+        let later = SuccessWaveCollision.rebound(radius: top.distance + 3 * SuccessWaveCollision.reboundReach, wall: top)
+        #expect(later < atImpact / 10)
+        // A farther wall gives a fainter ripple.
+        let bottom = walls.bottom
+        #expect(SuccessWaveCollision.rebound(radius: bottom.distance + 0.001, wall: bottom) < atImpact)
     }
 
     // MARK: - geometry

@@ -194,7 +194,8 @@ private struct OperationSheet: View {
                 }
             case .success:
                 // Auto-dismiss on success: the morph (SuccessMorph) and the wave
-                // (SuccessWave.duration, 1.3s) both end before it.
+                // (SuccessWave.duration, 1.3s) both end before it, and so does the
+                // last of the dots (SuccessDots.end, 1.65s).
                 try? await Task.sleep(nanoseconds: 1_800_000_000)
                 tonConnect.clearOperation()
             default:

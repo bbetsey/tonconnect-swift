@@ -35,7 +35,7 @@ enum SuccessMorph {
     /// ...then, as the wave leaves, the badge swells to this size over
     /// ``exhaleRiseDuration`` and settles back to its own.
     static let exhaleScale: CGFloat = 1.13
-    static let exhaleRiseDuration: TimeInterval = 0.14
+    static let exhaleRiseDuration: TimeInterval = 0.07
     static let exhaleSettleResponse: TimeInterval = 0.36
     static let exhaleSettleDamping = 0.72
     /// The picture starts dissolving into the green fill, and how long it takes.
@@ -66,7 +66,7 @@ enum SuccessMorph {
 
     /// The sheet's layout on a success: what moves the icon to the badge's place.
     static func gather(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : TimingCurve.standard.animation(duration: gatherDuration)
+        reduceMotion ? nil : inhale
     }
 
     /// The size the badge is heading for `elapsed` seconds after the success:
@@ -81,7 +81,9 @@ enum SuccessMorph {
     /// The moment the badge has settled, give or take the spring's tail.
     static var exhaleEnd: TimeInterval { waveDelay + exhaleRiseDuration + exhaleSettleResponse }
 
-    static var inhale: Animation { TimingCurve.standard.animation(duration: gatherDuration) }
+    /// The inhale slows towards its end, as a breath does before it is let go;
+    /// the exhale that follows is abrupt.
+    static var inhale: Animation { .timingCurve(0.16, 1, 0.3, 1, duration: gatherDuration) }
     static var exhaleRise: Animation { .easeOut(duration: exhaleRiseDuration) }
     static var exhaleSettle: Animation {
         .spring(response: exhaleSettleResponse, dampingFraction: exhaleSettleDamping)
@@ -113,7 +115,7 @@ enum SuccessMorph {
         // The way in starts at once and the fade comes late, so that the
         // texts are seen converging on the icon before they are gone.
         let geometry = AnyTransition.scale(scale: pullInScale, anchor: .top).combined(with: .offset(y: offset))
-        let moved = geometry.animation(TimingCurve.standard.animation(duration: pendingTextFadeDuration))
+        let moved = geometry.animation(.timingCurve(0.16, 1, 0.3, 1, duration: pendingTextFadeDuration))
         let faded = AnyTransition.opacity.animation(.easeIn(duration: pendingTextFadeDuration))
         // And back, on a retry: they come out of the icon the way they went
         // in, appearing early and arriving with the icon.
