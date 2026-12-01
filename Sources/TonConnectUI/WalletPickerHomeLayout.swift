@@ -10,8 +10,8 @@ struct WalletPickerHomeLayout: Equatable {
     /// (upstream `TELEGRAM_WALLET_APP_NAME`). Not "telegram-wallet": that is
     /// Walt, an ordinary wallet that belongs in the row.
     static let telegramAppName = "telegram"
-    /// Gram Wallet, promoted to its own full-width button only when the sheet
-    /// asks for it (upstream `GRAM_WALLET_APP_NAME` with `withSecondaryButton`).
+    /// Gram Wallet, a tile in the row with a glow and a shine of its own
+    /// (upstream `GRAM_WALLET_APP_NAME`).
     static let gramWalletAppName = "gramwallet"
     /// More row candidates than this put the "View all wallets" tile in the row.
     static let maxWalletsWithoutViewAll = 7
@@ -24,8 +24,6 @@ struct WalletPickerHomeLayout: Equatable {
 
     /// The wallet behind the "Connect Telegram" button, if the list has one.
     let primaryWallet: WalletsListEntry?
-    /// The wallet behind the full-width button under it, if that button is on.
-    let secondaryWallet: WalletsListEntry?
     /// The tiles of the row, in order.
     let rowWallets: [WalletsListEntry]
     /// Whether the row ends with the "View all wallets" tile.
@@ -43,18 +41,12 @@ struct WalletPickerHomeLayout: Equatable {
     /// - Parameters:
     ///   - wallets: The loaded wallets, rank ties already shuffled
     ///     (``WalletsListEntry/shufflingRankTies(_:)``).
-    ///   - showsSecondaryButton: Promote Gram Wallet to its own button instead
-    ///     of a tile in the row.
-    ///   - isCompact: Fold the row under the buttons above it, when it can be.
-    init(wallets: [WalletsListEntry], showsSecondaryButton: Bool, isCompact: Bool = false) {
-        let promotedAppNames = showsSecondaryButton
-            ? [Self.telegramAppName, Self.gramWalletAppName]
-            : [Self.telegramAppName]
+    ///   - isCompact: Fold the row under the button above it, when it can be.
+    init(wallets: [WalletsListEntry], isCompact: Bool = false) {
         primaryWallet = wallets.first { $0.appName == Self.telegramAppName }
-        secondaryWallet = showsSecondaryButton ? wallets.first { $0.appName == Self.gramWalletAppName } : nil
 
         let candidates = WalletsListEntry.orderedByRank(
-            wallets.filter { !promotedAppNames.contains($0.appName) }
+            wallets.filter { $0.appName != Self.telegramAppName }
         )
         showsViewAllTile = candidates.count > Self.maxWalletsWithoutViewAll
         if showsViewAllTile {
@@ -66,7 +58,7 @@ struct WalletPickerHomeLayout: Equatable {
         }
         gridWallets = WalletsListEntry.orderedByRank(wallets)
         isRowFoldable = isCompact
-            && (primaryWallet != nil || secondaryWallet != nil)
+            && primaryWallet != nil
             && !rowWallets.isEmpty
     }
 
@@ -96,18 +88,8 @@ struct WalletPickerHomeLayout: Equatable {
         return IconEffects(glows: isGram && !besideTelegram, shines: isGram || isTelegram)
     }
 
-    /// Whether Gram Wallet's own button shines, fainter than Telegram's
-    /// (upstream `GRAM_WALLET_SHINE_OPACITY`): not when the registry asks for a
-    /// button with no fill.
-    static func secondaryButtonShines(_ wallet: WalletsListEntry) -> Bool {
-        wallet.ui?.isButtonTransparent != true
-    }
-
-    /// How much dimmer Gram Wallet's button shine is than Telegram's.
-    static let secondaryButtonShineOpacity = 0.085
-
-    /// Whether a promoted button sits above the row.
-    var hasButtonAboveRow: Bool { primaryWallet != nil || secondaryWallet != nil }
+    /// Whether the "Connect Telegram" button sits above the row.
+    var hasButtonAboveRow: Bool { primaryWallet != nil }
 
     /// The icons on the "Other wallets" toggle: the row's first wallets
     /// (upstream `visibleWallets`). Empty when the row is not foldable.

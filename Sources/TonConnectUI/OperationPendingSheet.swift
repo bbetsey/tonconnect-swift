@@ -87,6 +87,9 @@ private struct OperationSheet: View {
                         // goes: faded separately, the green fill would let the
                         // wallet's picture show through it.
                         .compositingGroup()
+                        // No wider than upstream's sheet in a wide one; the
+                        // wave and its glow still take the whole sheet.
+                        .frame(maxWidth: SheetLayout.contentMaxWidth)
                 }
             }
             .transition(.asymmetric(
@@ -112,6 +115,9 @@ private struct OperationSheet: View {
                 .transition(SuccessMorph.openWalletButton(reduceMotion: reduceMotion))
             }
         }
+        // The whole sheet's width, so the close button keeps to its corner
+        // when the content column is narrower (`SheetLayout.contentMaxWidth`).
+        .frame(maxWidth: .infinity)
         // The close button lies over the corner and takes no room in the
         // column, so the icon and its texts are centred in the whole sheet.
         .overlay(alignment: .topTrailing) {

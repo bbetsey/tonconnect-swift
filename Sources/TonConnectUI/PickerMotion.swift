@@ -155,8 +155,6 @@ struct ShineSchedule: Equatable {
 /// takes no part in layout or hit testing. Absent with Reduce Motion.
 struct ShineOverlay: View {
     var schedule: ShineSchedule
-    /// Dims the band (upstream `--tc-shine-opacity`).
-    var opacity: Double = 1
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start: Date?
@@ -170,7 +168,7 @@ struct ShineOverlay: View {
                     Self.band
                         .frame(width: proxy.size.width, height: proxy.size.height)
                         .offset(x: (position ?? -1) * proxy.size.width)
-                        .opacity(position == nil ? 0 : opacity)
+                        .opacity(position == nil ? 0 : 1)
                 }
             }
             .allowsHitTesting(false)

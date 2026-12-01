@@ -18,9 +18,9 @@ here before a consumer ever sees a release.
 - `CompositionRoot.swift` — the whole setup: one `TonConnect(manifestUrl:)`.
 - `ContentView.swift` — `TonConnectButton`, `tonConnectOperationSheet`, and the
   four operations. Every operation is a fixed preset shown read-only, so the
-  screen demonstrates the SDK instead of a form validator. Two switches set
-  the wallet picker's options, `WalletPickerPreferences`: "Compact picker"
-  (`isCompact`) and "Gram Wallet button" (`withSecondaryButton`).
+  screen demonstrates the SDK instead of a form validator. A switch sets
+  the wallet picker's option, `WalletPickerPreferences`: "Compact picker"
+  (`isCompact`).
 - `Previews.swift` — a toy engine written against the public `TonConnectEngine`
   protocol. The previews never import a real engine, which doubles as proof that
   the protocol is enough to build against.

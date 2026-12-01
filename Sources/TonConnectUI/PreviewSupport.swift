@@ -104,8 +104,6 @@ struct TonConnectUIPreviews: PreviewProvider {
             .previewDisplayName("Picker sheet (dark)")
         SheetPreviewHost(preferences: WalletPickerPreferences(isCompact: true))
             .previewDisplayName("Picker sheet (compact)")
-        SheetPreviewHost(preferences: WalletPickerPreferences(withSecondaryButton: true))
-            .previewDisplayName("Picker sheet (Gram Wallet button)")
     }
 }
 #endif

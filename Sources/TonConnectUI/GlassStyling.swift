@@ -1,28 +1,27 @@
 import SwiftUI
 
-/// Liquid Glass adoption (iOS 26+/macOS 26+). The package keeps its iOS 16
-/// baseline, so every glass touch goes through these availability-gated helpers —
-/// older systems keep the exact pre-glass look. Each helper also asks
-/// `SurfaceStyle.usesGlass`: without glass it takes its pre-26 branch on
-/// every version, and the sheets get an opaque background (`tcSheetBackground`).
+/// Liquid Glass adoption. The package keeps its iOS 16 baseline: on iOS and
+/// macOS 26 and later it draws the system's Liquid Glass, on earlier systems
+/// the classic look of `@tonconnect/ui` (see `SurfaceLook`). Every surface
+/// goes through these helpers, each gated on availability.
 extension View {
     /// The brand capsule: tinted interactive Liquid Glass on 26+, the flat
-    /// accent-color capsule below.
+    /// accent-colour capsule below.
     @ViewBuilder
     func tcBrandCapsuleBackground() -> some View {
-        if #available(iOS 26.0, macOS 26.0, *), SurfaceStyle.usesGlass {
+        if #available(iOS 26.0, macOS 26.0, *) {
             self.glassEffect(.regular.tint(Color.accentColor).interactive(), in: Capsule())
         } else {
             self.background(Color.accentColor, in: Capsule())
         }
     }
 
-    /// A utility circle (the operation modal's close cross): interactive
-    /// Liquid Glass on 26+, below it and without glass the picker's header
-    /// chip, so the two sheets' close buttons match.
+    /// A utility circle (the operation sheet's close cross): interactive
+    /// Liquid Glass on 26+, below it the picker's header chip, so the two
+    /// sheets' close buttons match.
     @ViewBuilder
     func tcCircleGlassBackground() -> some View {
-        if #available(iOS 26.0, macOS 26.0, *), SurfaceStyle.usesGlass {
+        if #available(iOS 26.0, macOS 26.0, *) {
             self.glassEffect(.regular.interactive(), in: Circle())
         } else {
             self.tcChipBackground(in: Circle(), lightOpacity: 0.32)
@@ -33,18 +32,18 @@ extension View {
     /// upstream's chip below.
     @ViewBuilder
     func tcHeaderCircleBackground() -> some View {
-        if #available(iOS 26.0, macOS 26.0, *), SurfaceStyle.usesGlass {
+        if #available(iOS 26.0, macOS 26.0, *) {
             self.glassEffect(.regular.interactive(), in: Circle())
         } else {
             self.tcChipBackground(in: Circle(), lightOpacity: 0.32)
         }
     }
 
-    /// The operation modal's secondary buttons (Open wallet, Close): .glass on
-    /// 26+, the gray bordered capsule below.
+    /// The operation sheet's secondary buttons (Close): `.glass` on 26+, the
+    /// grey bordered capsule below.
     @ViewBuilder
     func tcSecondaryButtonStyle() -> some View {
-        if #available(iOS 26.0, macOS 26.0, *), SurfaceStyle.usesGlass {
+        if #available(iOS 26.0, macOS 26.0, *) {
             self.buttonStyle(.glass)
                 .buttonBorderShape(.capsule)
         } else {
@@ -54,15 +53,16 @@ extension View {
         }
     }
 
-    /// Primary CTA buttons: .glassProminent on 26+, borderedProminent below.
+    /// Its primary button (Retry): `.glassProminent` on 26+,
+    /// `.borderedProminent` below.
     @ViewBuilder
-    func tcProminentButtonStyle(shape: ButtonBorderShape = .capsule) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *), SurfaceStyle.usesGlass {
+    func tcProminentButtonStyle() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
             self.buttonStyle(.glassProminent)
-                .buttonBorderShape(shape)
+                .buttonBorderShape(.capsule)
         } else {
             self.buttonStyle(.borderedProminent)
-                .buttonBorderShape(shape)
+                .buttonBorderShape(.capsule)
         }
     }
 }
@@ -291,59 +291,74 @@ struct InsetTopEdge: View {
     }
 }
 
-// MARK: - glass or flat
+// MARK: - the sheets' content width
 
-/// Whether the package draws Liquid Glass (on iOS/macOS 26+, where it exists)
-/// or keeps to its flat, pre-26 surfaces on every version. Every glass helper
-/// above asks `usesGlass`, so this is the one place that decides.
-///
-/// EXPERIMENT (not for merging as is): a debug build reads the choice from the
-/// UserDefaults key below, which the demo's "Flat surfaces" toggle writes.
-/// Release builds always use glass.
-enum SurfaceStyle {
-    static let flatSurfacesKey = "TonConnectUI.experiment.flatSurfaces"
-
-    static var usesGlass: Bool {
-        #if DEBUG
-        return !UserDefaults.standard.bool(forKey: flatSurfacesKey)
-        #else
-        return true
-        #endif
-    }
-
+enum SheetLayout {
+    /// The widest the sheets' content gets, centred in a wider sheet (iPhone
+    /// landscape, iPad): upstream's phone sheet, `max-width: 440px`
+    /// (`components/modal/style.ts`). No iPhone is wider in portrait (the Pro
+    /// Max models are 440pt), so portrait never meets it.
+    static let contentMaxWidth: CGFloat = 440
 }
 
-/// What sits on the sheets: the system's in the glass variant, upstream's
-/// colours (`styles/default-colors.ts`) on the flat variant's sheet. Each
-/// value asks `SurfaceStyle.usesGlass`.
+// MARK: - the look of the sheets
+
+/// Which look the sheets have on this system: the system's Liquid Glass on
+/// iOS and macOS 26 and later, the classic look of `@tonconnect/ui` before
+/// (Liquid Glass does not exist there). The one place that decides.
+enum SurfaceLook: Equatable {
+    case liquidGlass
+    case classic
+
+    static var current: SurfaceLook {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            return .liquidGlass
+        }
+        return .classic
+    }
+}
+
+/// What sits on the sheets: the system's for `.liquidGlass`, `@tonconnect/ui`'s
+/// colours (`styles/default-colors.ts`) for `.classic`. Hex values, `nil`
+/// where the system's own style applies.
 enum TCPalette {
-    private static func rgb(_ hex: UInt32) -> Color {
+    /// The sheet: `background.primary` in the light theme, the lighter
+    /// `background.tint` in the dark one (upstream's `glassSurface` where it
+    /// cannot blur); `nil` = the system's sheet.
+    static func sheetHex(_ look: SurfaceLook, _ scheme: ColorScheme) -> UInt32? {
+        guard look == .classic else { return nil }
+        return scheme == .dark ? 0x1D2633 : 0xFFFFFF
+    }
+
+    /// Secondary text, `text.secondary`; `nil` = the system's `.secondary`.
+    static func secondaryTextHex(_ look: SurfaceLook, _ scheme: ColorScheme) -> UInt32? {
+        guard look == .classic else { return nil }
+        return scheme == .dark ? 0x93A5B8 : 0x5E6A77
+    }
+
+    /// The ring that sets the toggle's stacked icons apart
+    /// (`ToggleWalletImageStyled`): white in the light theme, the tint mixed
+    /// with 14% of `icon.secondary` in the dark one; `nil` = the system's
+    /// background.
+    static func toggleIconRingHex(_ look: SurfaceLook, _ scheme: ColorScheme) -> UInt32? {
+        guard look == .classic else { return nil }
+        return scheme == .dark ? 0x2E3846 : 0xFFFFFF
+    }
+
+    static func color(_ hex: UInt32) -> Color {
         Color(red: Double((hex >> 16) & 0xFF) / 255,
               green: Double((hex >> 8) & 0xFF) / 255,
               blue: Double(hex & 0xFF) / 255)
     }
 
-    /// The flat sheet, solid (upstream's `glassSurface` where it cannot
-    /// blur): `background.primary` in the light theme, the lighter
-    /// `background.tint` in the dark one.
-    static func flatSheet(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? rgb(0x1D2633) : rgb(0xFFFFFF)
-    }
-
-    /// Secondary text: the system's `.secondary` with glass, upstream's
-    /// `text.secondary` when flat.
     static func secondaryText(_ scheme: ColorScheme) -> AnyShapeStyle {
-        if SurfaceStyle.usesGlass { return AnyShapeStyle(.secondary) }
-        return AnyShapeStyle(scheme == .dark ? rgb(0x93A5B8) : rgb(0x5E6A77))
+        guard let hex = secondaryTextHex(SurfaceLook.current, scheme) else { return AnyShapeStyle(.secondary) }
+        return AnyShapeStyle(color(hex))
     }
 
-    /// The ring that sets the toggle's stacked icons apart: the system
-    /// background with glass; flat, upstream's `ToggleWalletImageStyled` —
-    /// white in the light theme, the tint mixed with 14% of `icon.secondary`
-    /// in the dark one.
     static func toggleIconRing(_ scheme: ColorScheme) -> AnyShapeStyle {
-        if SurfaceStyle.usesGlass { return AnyShapeStyle(.background) }
-        return AnyShapeStyle(scheme == .dark ? rgb(0x2E3846) : rgb(0xFFFFFF))
+        guard let hex = toggleIconRingHex(SurfaceLook.current, scheme) else { return AnyShapeStyle(.background) }
+        return AnyShapeStyle(color(hex))
     }
 }
 
@@ -354,14 +369,20 @@ extension View {
     }
 
     /// The "View all wallets" folder's fill: the system's quaternary with
-    /// glass; flat, upstream's `FourWalletsCard`, the half-white chip.
+    /// Liquid Glass; classic, upstream's `FourWalletsCard` (the half-white chip).
     @ViewBuilder
     func tcViewAllTileBackground() -> some View {
-        if SurfaceStyle.usesGlass {
-            self.background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
-        } else {
+        if SurfaceLook.current == .classic {
             self.tcChipBackground(in: RoundedRectangle(cornerRadius: 16), lightOpacity: 0.5)
+        } else {
+            self.background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
         }
+    }
+
+    /// The sheet's own background: the system's (Liquid Glass) on 26+, solid
+    /// in upstream's colour below.
+    func tcSheetBackground() -> some View {
+        modifier(SheetBackground())
     }
 }
 
@@ -373,24 +394,15 @@ private struct SecondaryText: ViewModifier {
     }
 }
 
-extension View {
-    /// The sheet's own background: the system's (Liquid Glass on 26+) with
-    /// glass, upstream's colour, solid, when flat.
-    @ViewBuilder
-    func tcSheetBackground() -> some View {
-        if #available(iOS 16.4, macOS 13.3, *), !SurfaceStyle.usesGlass {
-            self.modifier(FlatSheetBackground())
-        } else {
-            self
-        }
-    }
-}
-
-@available(iOS 16.4, macOS 13.3, *)
-private struct FlatSheetBackground: ViewModifier {
+private struct SheetBackground: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content.presentationBackground(TCPalette.flatSheet(colorScheme))
+        if #available(iOS 16.4, macOS 13.3, *), let hex = TCPalette.sheetHex(SurfaceLook.current, colorScheme) {
+            content.presentationBackground(TCPalette.color(hex))
+        } else {
+            content
+        }
     }
 }
