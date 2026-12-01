@@ -83,10 +83,10 @@ struct WalletsListRankDecodingTests {
     // MARK: - ui
 
     @Test(arguments: ["\"transparent\"", "true", "42", "[]", "{ \"isButtonTransparent\": \"yes\" }"])
-    func testDecodeListKeepsEntryWithMalformedUIAsNil(ui: String) throws {
+    func testDecodeListKeepsEntryWithAnyUIValue(ui: String) throws {
         let entries = try RankFixtures.decode([RankFixtures.json(appName: "styled", ui: ui)])
         #expect(entries.count == 1)
-        #expect(entries.first?.ui == nil)
+        #expect(entries.first?.appName == "styled")
     }
 
     @Test func testDecodeListStillSkipsEntryWithoutUniversalURLWhenRankIsValid() throws {

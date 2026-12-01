@@ -96,33 +96,11 @@ struct WalletsListDecodingTests {
         #expect(jsonly.aboutURL == nil)
         #expect(jsonly.deepLink == nil)
         #expect(jsonly.features == nil)
-        #expect(jsonly.ui == nil)
     }
 
-    /// The registry grew a `ui` object in 2026-10 (`isButtonTransparent`, a
-    /// rendering hint for the promoted button). It decodes into `UIHints`.
-    @Test func testDecodeListReadsUIHintsObject() throws {
-        let json = """
-        [
-          {
-            "app_name": "gramwallet",
-            "name": "Gram Wallet",
-            "image": "https://example.com/gram.png",
-            "universal_url": "https://connect.gramwallet.io",
-            "bridge": [ { "type": "sse", "url": "https://bridge.gramwallet.io/bridge" } ],
-            "platforms": ["ios", "android"],
-            "ui": { "isButtonTransparent": true }
-          }
-        ]
-        """
-        let entries = try WalletsListEntry.decodeList(from: Data(json.utf8))
-        #expect(entries.count == 1)
-        #expect(entries.first?.isApplicableOnIOS == true)
-        #expect(entries.first?.ui?.isButtonTransparent == true)
-    }
-
-    /// A `ui` object with keys we do not model yet must not knock the entry out.
-    @Test func testDecodeListToleratesUnknownKeysInsideUIHints() throws {
+    /// The registry's `ui` object (presentation hints, added 2026-10) is not
+    /// modelled: an entry that carries one decodes like any other.
+    @Test func testDecodeListIgnoresUIObject() throws {
         let json = """
         [
           {
@@ -132,13 +110,13 @@ struct WalletsListDecodingTests {
             "universal_url": "https://example.com/tc",
             "bridge": [ { "type": "sse", "url": "https://bridge.example.com" } ],
             "platforms": ["ios"],
-            "ui": { "accentColor": "#ff0000" }
+            "ui": { "isButtonTransparent": true, "accentColor": "#ff0000" }
           }
         ]
         """
         let entries = try WalletsListEntry.decodeList(from: Data(json.utf8))
         #expect(entries.count == 1)
-        #expect(entries.first?.ui?.isButtonTransparent == nil)
+        #expect(entries.first?.appName == "future")
     }
 
     @Test func testDecodeListSkipsEntryWithoutUniversalURL() throws {

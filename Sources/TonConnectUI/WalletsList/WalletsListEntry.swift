@@ -15,11 +15,6 @@ public struct WalletsListEntry: Codable, Equatable, Sendable, Identifiable {
     public let bridge: [BridgeEntry]
     public let platforms: [String]
     public let features: [Feature]? // Core's Feature reused (the shape matches)
-    /// Presentation hints the registry attaches to a wallet (the `ui` object,
-    /// added 2026-10). They say how a wallet is drawn, never how it is reached;
-    /// absent for most wallets, so every field inside is optional too. A
-    /// malformed `ui` value decodes as `nil`, the entry stays.
-    public let ui: UIHints?
     /// The 1-based place the registry asks for this wallet in the picker
     /// (SDK parity: `rank` as `wallets-list-manager.ts` reads it). Only a positive integer is kept;
     /// zero, a negative or fractional number, a string, `null` or an absent key
@@ -32,7 +27,7 @@ public struct WalletsListEntry: Codable, Equatable, Sendable, Identifiable {
         case name, image
         case aboutURL = "about_url"
         case universalURL = "universal_url"
-        case deepLink, bridge, platforms, features, ui, rank
+        case deepLink, bridge, platforms, features, rank
     }
 
     /// One bridge a wallet offers. A wallet may list several: an `sse` entry
@@ -41,13 +36,6 @@ public struct WalletsListEntry: Codable, Equatable, Sendable, Identifiable {
         public let type: String // "sse" | "js"
         public let url: String? // "sse" only
         public let key: String? // "js" only
-    }
-
-    /// The registry's `ui` object (SDK parity: `WalletInfoUI`). Lets the
-    /// registry restyle a promoted wallet without a package release.
-    public struct UIHints: Codable, Equatable, Sendable {
-        /// Draw this wallet's promoted button without a background fill.
-        public let isButtonTransparent: Bool?
     }
 }
 
@@ -94,7 +82,7 @@ extension WalletsListEntry {
     /// Decodes an entry the way the registry is read upstream
     /// (`wallets-list-manager.ts`): the required fields fail as before (a missing
     /// `universal_url` still drops the entry from ``decodeList(from:)``), while a
-    /// `rank` or `ui` the picker cannot use only becomes `nil`.
+    /// `rank` the picker cannot use only becomes `nil`.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         appName = try container.decode(String.self, forKey: .appName)
@@ -106,7 +94,6 @@ extension WalletsListEntry {
         bridge = try container.decode([BridgeEntry].self, forKey: .bridge)
         platforms = try container.decode([String].self, forKey: .platforms)
         features = try container.decodeIfPresent([Feature].self, forKey: .features)
-        ui = (try? container.decodeIfPresent(UIHints.self, forKey: .ui)) ?? nil
         rank = Self.decodeRank(from: container)
     }
 
