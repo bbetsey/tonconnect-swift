@@ -14,14 +14,22 @@ compiling.
 A minor release: the wallet picker now follows upstream's `@tonconnect/ui`
 6.0.0 modal, and the wallet registry is read from the address upstream's
 `@tonconnect/sdk` 5.1.0 reads it from. The public API only grows — new fields
-and helpers on `WalletsListEntry`, and picker options whose defaults keep the
-standard home screen — so every existing call compiles as before. The picker is
+and helpers on `WalletsListEntry`, picker options whose defaults keep the
+standard home screen, and a stream of operation outcomes on `TonConnect` — so
+every existing call compiles as before. The picker is
 what changes for an app that already ships it: the "Connect Telegram" button
 now connects a different wallet, described below. The vendored JavaScript SDK
 behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 
 ### Added
 
+- `TonConnect.operationResults`, a publisher of `OperationResult`: the outcome
+  of every send and sign attempt that finishes, as the call returned or threw
+  it, with `isRetry` set for the repeats `retryLastOperation()` starts. A
+  retry's answer, the BOC or the signature, used to reach the app nowhere,
+  because the call it repeats had already thrown. Values arrive on the main
+  actor after `operation` shows the outcome; nothing is buffered for a late
+  subscriber.
 - `WalletPickerPreferences`, passed to `WalletPickerSheet(tonConnect:preferences:)`
   or to `TonConnectButton(_:pickerPreferences:)` for the picker the button
   opens — upstream's `uiPreferences.isCompact`. `isCompact` folds the wallets

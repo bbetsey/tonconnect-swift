@@ -152,6 +152,16 @@ The closure runs again if the user retries after a connection problem, so
 `validUntil` is recomputed rather than replayed. Passing a payload by value works
 too, and then a retry resends it verbatim — expiry included.
 
+A retry runs after your call has already thrown, so its answer — the BOC, or the
+signature — arrives on `operationResults` instead, marked `isRetry`:
+
+```swift
+.onReceive(tonConnect.operationResults) { outcome in
+    guard outcome.isRetry, case .success(let response) = outcome.result else { return }
+    show(response)
+}
+```
+
 By default the call waits for the wallet for as long as it takes; cancelling the
 Task is the only way out. An optional `timeout:` puts a deadline on the whole
 round trip — including the minutes a person may spend reading the request in the

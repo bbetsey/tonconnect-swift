@@ -19,6 +19,32 @@ public final class TonConnect: ObservableObject {
     /// The connected wallet's app name (DeviceInfo.appName from the reply) — for the UI.
     @Published public private(set) var connectedWalletName: String? = nil
     private var lastOperation: (@Sendable () async -> Void)? = nil
+    private let operationResultsSubject = PassthroughSubject<OperationResult, Never>()
+
+    /// The outcome of every send and sign attempt that finishes — the app's own
+    /// calls (`isRetry == false`) and each repeat started by
+    /// ``retryLastOperation()`` (`isRetry == true`).
+    ///
+    /// A retry is the reason to subscribe: by the time it runs, the call that
+    /// failed has already thrown, so this stream is the only place where a
+    /// retry's ``WalletResponse`` — the BOC of a sent transaction, the signature
+    /// of signed data — reaches the app. The app's own calls are published too,
+    /// so one subscriber can see every attempt; filter on
+    /// ``OperationResult/isRetry`` to avoid handling a first attempt twice.
+    ///
+    /// Values are sent on the main actor, after ``operation`` has taken the new
+    /// status and before the call returns or throws. Nothing is buffered: an
+    /// outcome that finishes while nobody is subscribed is not replayed.
+    ///
+    /// ```swift
+    /// .onReceive(tonConnect.operationResults) { outcome in
+    ///     guard outcome.isRetry, case .success(let response) = outcome.result else { return }
+    ///     handle(response)
+    /// }
+    /// ```
+    public var operationResults: AnyPublisher<OperationResult, Never> {
+        operationResultsSubject.eraseToAnyPublisher()
+    }
 
     /// Shorthand for `state`: is a wallet connected right now?
     public var isConnected: Bool { state.isConnected }
@@ -184,24 +210,8 @@ public final class TonConnect: ObservableObject {
         timeout: Duration? = nil,
         _ makePayload: @escaping @Sendable () -> SendTransactionPayload
     ) async throws -> WalletResponse {
-        operation = .pending(kind: .sendTransaction)
-        isOperationRequestSent = false
-        lastOperation = { [weak self] in
-            _ = try? await self?.sendTransaction(timeout: timeout, makePayload)
-        }
-        do {
-            let response = try await Self.withTimeout(timeout) { [engine] in
-                try await engine.sendTransaction(makePayload())
-            }
-            if case .error(let code, let message, _) = response {
-                operation = .failure(fromWalletResponseError: code, message: message)
-            } else {
-                operation = .success(kind: .sendTransaction)
-            }
-            return response
-        } catch {
-            operation = .failure(from: error)
-            throw error
+        try await perform(.sendTransaction, timeout: timeout, isRetry: false) { engine in
+            try await engine.sendTransaction(makePayload())
         }
     }
 
@@ -220,23 +230,40 @@ public final class TonConnect: ObservableObject {
         timeout: Duration? = nil,
         _ makePayload: @escaping @Sendable () -> SignDataPayload
     ) async throws -> WalletResponse {
-        operation = .pending(kind: .signData)
+        try await perform(.signData, timeout: timeout, isRetry: false) { engine in
+            try await engine.signData(makePayload())
+        }
+    }
+
+    /// One send or sign attempt — the body both requests share. Remembers itself
+    /// as the last operation (a repeat is marked `isRetry`), drives `operation`
+    /// through the round trip and publishes the outcome on `operationResults`
+    /// once `operation` shows it.
+    private func perform(
+        _ kind: OperationKind,
+        timeout: Duration?,
+        isRetry: Bool,
+        _ request: @escaping @Sendable (any TonConnectEngine) async throws -> WalletResponse
+    ) async throws -> WalletResponse {
+        operation = .pending(kind: kind)
         isOperationRequestSent = false
         lastOperation = { [weak self] in
-            _ = try? await self?.signData(timeout: timeout, makePayload)
+            _ = try? await self?.perform(kind, timeout: timeout, isRetry: true, request)
         }
         do {
             let response = try await Self.withTimeout(timeout) { [engine] in
-                try await engine.signData(makePayload())
+                try await request(engine)
             }
             if case .error(let code, let message, _) = response {
                 operation = .failure(fromWalletResponseError: code, message: message)
             } else {
-                operation = .success(kind: .signData)
+                operation = .success(kind: kind)
             }
+            operationResultsSubject.send(OperationResult(kind: kind, result: .success(response), isRetry: isRetry))
             return response
         } catch {
             operation = .failure(from: error)
+            operationResultsSubject.send(OperationResult(kind: kind, result: .failure(error), isRetry: isRetry))
             throw error
         }
     }
@@ -247,6 +274,11 @@ public final class TonConnect: ObservableObject {
     /// NetworkProblem's "Retry" button repeats the last operation.
     /// operation is NOT reset: the sheet lives continuously networkProblem → pending,
     /// without a dismissal blink (sheet dismiss/present across a nil gap).
+    ///
+    /// The repeat runs on its own, after the call it repeats has already returned
+    /// or thrown, so its outcome cannot come back from that call. It is published
+    /// on ``operationResults`` with `isRetry == true` — subscribe there to get the
+    /// retry's ``WalletResponse``.
     public func retryLastOperation() {
         let op = lastOperation
         connectLink = nil
