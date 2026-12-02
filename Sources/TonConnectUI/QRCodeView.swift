@@ -4,8 +4,9 @@ import CoreImage.CIFilterBuiltins
 /// The QR code as upstream `@tonconnect/ui` 6.0.0 draws it: dark modules merge
 /// into smooth shapes with squircle corners, the finder patterns are rounded
 /// rings, and the modules under the logo are left out. CIQRCodeGenerator
-/// provides the module matrix at error-correction level L, as upstream's
-/// `qrcode(0, 'L')`; `SquircleQR` turns it into a path drawn in a Canvas.
+/// provides the module matrix at error-correction level M; upstream draws at
+/// L, and M is what repairs the hole under the logo. `SquircleQR` turns the
+/// matrix into a path drawn in a Canvas.
 struct QRCodeView: View {
     let url: URL
     /// The side, in points, of the logo laid over the middle; the modules under
@@ -305,9 +306,9 @@ struct QRMatrix {
 
     func isDark(row: Int, col: Int) -> Bool { dark[row * size + col] }
 
-    /// `correctionLevel` is CIQRCodeGenerator's: "L", "M", "Q" or "H". Upstream
-    /// draws at L; the hole under the logo is all the error correction covers.
-    init?(text: String, correctionLevel: String = "L") {
+    /// `correctionLevel` is CIQRCodeGenerator's: "L", "M", "Q" or "H". The
+    /// default, M, repairs the hole under the logo.
+    init?(text: String, correctionLevel: String = "M") {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
         filter.correctionLevel = correctionLevel

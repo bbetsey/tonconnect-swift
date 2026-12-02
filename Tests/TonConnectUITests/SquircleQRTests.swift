@@ -6,7 +6,7 @@ import CoreImage
 
 /// The port of upstream's `squircle-qr.ts`: which corners are rounded, where
 /// the finder patterns are, which modules the hole leaves out, and that the
-/// drawn code still decodes at error-correction level L.
+/// drawn code decodes with its hole.
 struct SquircleQRTests {
 
     /// A 21×21 matrix (the size of a version 1 code) with only `dark` set:
@@ -155,22 +155,23 @@ struct SquircleQRTests {
 
     // MARK: - decoding
 
-    /// Connect links shaped as the engines build them: the universal `tc://`
-    /// link of the home QR and a wallet's own universal link.
-    private static let links = [
-        "tc://?v=2&id=" + String(repeating: "3f9a1c2b", count: 8)
-            + "&r=%7B%22manifestUrl%22:%22https:%5C/%5C/bbetsey.github.io%5C/tc-m%5C/demo.json%22,"
-            + "%22items%22:%5B%7B%22name%22:%22ton_addr%22%7D,%7B%22name%22:%22ton_proof%22,"
-            + "%22payload%22:%22tcui-8C1D5A2E-6F43-4B7A-9E10-2D3C4B5A6F78%22%7D%5D%7D",
-        "https://app.tonkeeper.com/ton-connect?v=2&id=" + String(repeating: "3f9a1c2b", count: 8)
-            + "&r=%7B%22manifestUrl%22:%22https:%5C/%5C/bbetsey.github.io%5C/tc-m%5C/demo.json%22,"
-            + "%22items%22:%5B%7B%22name%22:%22ton_addr%22%7D,%7B%22name%22:%22ton_proof%22,"
-            + "%22payload%22:%22tcui-8C1D5A2E-6F43-4B7A-9E10-2D3C4B5A6F78%22%7D%5D%7D",
-    ]
+    /// Connect links shaped as the engines build them, the universal `tc://`
+    /// link of the home QR and a wallet's own universal link, from 150 to 800
+    /// characters in steps of 4 (the wallet's link from its shortest, 170).
+    /// The manifest path is padded to the length.
+    private static let links: [String] = ["tc://", "https://app.tonkeeper.com/ton-connect"].flatMap { base in
+        let head = base + "?v=2&id=" + String(repeating: "3f9a1c2b", count: 8)
+            + "&r=%7B%22manifestUrl%22:%22https:%5C/%5C/x.io%5C/"
+        let tail = ".json%22%7D"
+        return stride(from: 150, through: 800, by: 4).compactMap { length in
+            let padding = length - head.count - tail.count
+            return padding > 0 ? head + String(repeating: "a", count: padding) + tail : nil
+        }
+    }
 
     @Test(arguments: links)
     @MainActor
-    func testDrawnCodeWithItsHoleDecodesAtLevelL(link: String) throws {
+    func testDrawnCodeWithItsHoleDecodesForLinksOf150To800Characters(link: String) throws {
         let url = try #require(URL(string: link))
         // The sheet's card: 16pt of white around the 240pt code.
         let card = QRCodeView(url: url, logoSide: 60)

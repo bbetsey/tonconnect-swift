@@ -142,9 +142,10 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   into shapes with rounded outer corners and filleted inner ones, the corner
   markers are rounded rings, and the modules under the logo are left out, so
   the shapes round off around a blank in the middle instead of meeting a
-  white square laid over them. The code uses error-correction level L, as
-  upstream does, where it used H; a connect link now needs a version 11 or 12
-  code instead of 18 or 19, so the modules are larger at the same card size.
+  white square laid over them. The code uses error-correction level M where
+  1.0 used H, so the modules are larger than in 1.0 at the same card size.
+  Upstream uses L; M is used because for some links the blank under the logo
+  takes more than L repairs.
 - The sheet's compact height follows the content on the home screen and on
   the wallet and QR screens, instead of the fixed half-screen `.medium`
   detent. A wallet opened from All Wallets takes its own height too: the sheet
