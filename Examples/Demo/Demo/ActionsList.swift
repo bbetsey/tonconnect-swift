@@ -3,7 +3,8 @@ import TonConnectCore
 
 /// The four operations — the part of the demo that shows how to call the SDK.
 /// Each one waits for the wallet's answer and writes it to the results log;
-/// the operation sheet (attached at the root) narrates it meanwhile.
+/// the operation sheet (attached at the root) narrates it meanwhile. A Retry
+/// from the sheet answers on `operationResults`, and is logged from there.
 struct ActionsList: View {
     @ObservedObject var tonConnect: TonConnect
     @ObservedObject var log: ResultsLog
@@ -30,6 +31,9 @@ struct ActionsList: View {
 
     /// The operation waiting for the wallet; every row is disabled meanwhile.
     @State private var running: Action?
+    /// The operation started last — what the sheet's Retry repeats, so the
+    /// title its outcome is logged under.
+    @State private var lastAction: Action?
 
     var body: some View {
         DemoCard(title: "Actions") {
@@ -38,6 +42,16 @@ struct ActionsList: View {
                     if action != .send { Divider() }
                     row(action)
                 }
+            }
+        }
+        // A Retry runs after `run` has already logged the failure it repeats,
+        // so its outcome is not returned to anyone: it arrives here. The first
+        // attempt is logged by `run`, hence the filter.
+        .onReceive(tonConnect.operationResults) { outcome in
+            guard outcome.isRetry, let action = lastAction else { return }
+            switch outcome.result {
+            case .success(let response): record(action, response)
+            case .failure(let error): log.add(action.rawValue, Self.outcome(of: error))
             }
         }
     }
@@ -84,6 +98,7 @@ struct ActionsList: View {
 
     private func run(_ action: Action) {
         running = action
+        lastAction = action
         Task {
             defer { running = nil }
             do {

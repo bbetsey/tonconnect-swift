@@ -45,6 +45,7 @@ handed to you stay exact, including the ones the wallet got wrong.
 
 - ``OperationState``
 - ``OperationKind``
+- ``OperationResult``
 - ``TonConnectEvent``
 - ``ReturnStrategy``
 
