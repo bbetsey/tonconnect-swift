@@ -6,16 +6,15 @@ public enum OperationKind: Equatable, Sendable {
     case signData
 }
 
-/// The observable send/sign operation state — the status overlay's foundation.
-/// Like ConnectionState, but for operations: one enum — incompatible states are inexpressible.
+/// The observable send/sign operation state, which the operation sheet shows.
 public enum OperationState: Equatable, Sendable {
     case pending(kind: OperationKind)
     case success(kind: OperationKind)
-    case walletDeclined(message: String) // neutral tone (orange), no retry
-    case networkProblem(message: String) // red, with retry
+    case walletDeclined(message: String) // neutral, no retry
+    case networkProblem(message: String) // an error, with retry
     /// The request reached the wallet and the wallet refused to carry it out
-    /// (a malformed payload, an unsupported method). Red like a network problem,
-    /// but WITHOUT a retry: repeating the same request hits the same wall.
+    /// (a malformed payload, an unsupported method). An error, but without a
+    /// retry: the same request would be refused again.
     case walletError(message: String)
 
     /// Maps a thrown engine error into a visual outcome.
@@ -29,8 +28,8 @@ public enum OperationState: Equatable, Sendable {
         case .network(let message):
             return .networkProblem(message: message)
         case .timeout:
-            // Red with a Retry, like a dropped connection: the request may well
-            // succeed the second time, and the user has nothing else to correct.
+            // Shown as a network problem, with a Retry: the request may succeed
+            // the second time.
             return .networkProblem(message: tc.errorDescription ?? "the wallet did not answer in time")
         case .internalError(let message):
             return .networkProblem(message: message)
@@ -41,18 +40,12 @@ public enum OperationState: Equatable, Sendable {
         }
     }
 
-    /// Maps a WalletResponse.error (RPC level) — a wallet rejection also arrives this way.
+    /// Maps a WalletResponse.error (RPC level); a wallet rejection also arrives this way.
     ///
-    /// The spec reserves code 300 for "user declined", but live wallets do not
-    /// honour it: Telegram Wallet answers a rejection with code 1 (BAD_REQUEST)
-    /// and puts the truth in the message — `{"code":1,"message":"Wallet declined
-    /// the request"}` (observed on a live wallet). Trusting the code alone turned a normal
-    /// user action into a red "Connection lost" with a Retry button that could
-    /// only fail again. Same wire-tolerance rule as everywhere else in the
-    /// package: believe the more specific signal the wallet gives us.
-    ///
-    /// The raw response keeps the code the wallet actually sent — this is the
-    /// presentation layer, not the wire DTO.
+    /// A rejection counts as declined when the code is `userDeclined` or the
+    /// message reads as a decline: some wallets (Telegram Wallet) reject with
+    /// code 1 (BAD_REQUEST) and "Wallet declined the request". Anything else is
+    /// a `walletError`. The raw response keeps the code the wallet sent.
     public static func failure(fromWalletResponseError code: RPCErrorCode, message: String = "") -> OperationState {
         if code == .userDeclined || readsAsDecline(message) {
             return .walletDeclined(message: message)
@@ -60,11 +53,10 @@ public enum OperationState: Equatable, Sendable {
         return .walletError(message: message)
     }
 
-    /// Does the wallet's own message say "the user said no"? Substring matching on
-    /// purpose: the wording varies between wallets ("Wallet declined the request",
-    /// "User rejected", "Canceled by user") and none of them localises it so far.
-    /// A false positive costs a neutral "declined" screen instead of a red one —
-    /// a false negative costs the user a scary error for pressing Cancel.
+    /// Whether the wallet's message says the user refused: a case-insensitive
+    /// substring match on "declin", "reject" or "cancel", since the wording
+    /// varies between wallets ("Wallet declined the request", "User rejected",
+    /// "Canceled by user").
     private static func readsAsDecline(_ message: String) -> Bool {
         let text = message.lowercased()
         return ["declin", "reject", "cancel"].contains { text.contains($0) }

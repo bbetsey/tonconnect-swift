@@ -1,26 +1,25 @@
 import Foundation
 
-/// Engine abstraction — the swap boundary of this package.
-/// Stage 1 implements it over JSCore, Stage 2 natively;
-/// both must pass the identical EngineConformanceSuite.
+/// Engine abstraction — the swap boundary of this package. Every engine
+/// (JSCoreEngine, NativeEngine) passes the same EngineConformanceSuite.
 public protocol TonConnectEngine: Sendable {
-    /// spec/connect.md § ConnectRequest → ConnectEvent.
-    /// The wallet parameter (universal link + bridge URL). manifestUrl is now
-    /// set at engine construction (JSCoreEngine.init), not on every connect.
+    /// Sends a ConnectRequest to the wallet at `source` (universal link and
+    /// bridge URL) and returns its ConnectEvent. The manifest URL is set when
+    /// the engine is created.
     func connect(source: WalletConnectionSource, items: [ConnectItem]) async throws -> ConnectEvent
-    /// "Second device" QR connect (@tonconnect/ui parity): the bridge URLs of all
-    /// wallets; the SDK builds a universal tc:// link — it leaves via the
-    /// .connectLinkGenerated event; no wallet is opened on THIS device.
+    /// "Second device" QR connect over the given bridges. The universal tc://
+    /// link is published via `.connectLinkGenerated`; no wallet is opened on
+    /// this device.
     func connectUniversal(bridgeURLs: [String], items: [ConnectItem]) async throws -> ConnectEvent
-    /// spec/session.md — restore a persisted session without a wallet round-trip
+    /// Restores a persisted session without a wallet round trip.
     func restoreConnection() async throws
-    /// spec/rpc.md § sendTransaction
+    /// Sends a `sendTransaction` request to the connected wallet.
     func sendTransaction(_ payload: SendTransactionPayload) async throws -> WalletResponse
-    /// spec/rpc.md § signData
+    /// Sends a `signData` request to the connected wallet.
     func signData(_ payload: SignDataPayload) async throws -> WalletResponse
-    /// spec/rpc.md § disconnect
+    /// Ends the session and notifies the wallet.
     func disconnect() async throws
-    /// Wallet-initiated events
+    /// Events from the engine and the wallet (see ``TonConnectEvent``).
     var events: AsyncStream<TonConnectEvent> { get }
 }
 

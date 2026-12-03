@@ -6,12 +6,10 @@ import TonConnectTransport
 import UIKit
 #endif
 
-/// Stage 2 native engine: TonConnectEngine WITHOUT JavaScriptCore —
-/// a thin composition of this phase's building blocks: ReconnectGateway
-/// (SSE + reconnect), RPCEnvelope (codec), SessionCrypto (NaCl box),
-/// NativeSessionStore (persistence), NativeErrorMapper (error boundary).
-/// Discipline mirrors JSCoreEngine: synchronous connect prefix,
-/// continuation-under-lock with honest cancellation, single event stream.
+/// Native TonConnectEngine: SSE bridge with reconnect (ReconnectGateway),
+/// RPC envelope codec (RPCEnvelope), NaCl box (SessionCrypto), persistence
+/// (NativeSessionStore), error mapping (NativeErrorMapper). Emits all events
+/// on a single stream.
 public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
 
     public let events: AsyncStream<TonConnectEvent>
@@ -20,7 +18,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     private let manifestUrl: String
     private let store: NativeSessionStore
     /// One subsystem for everything this package logs, so a consumer can filter
-    /// our noise out of theirs in one predicate.
+    /// it with one predicate.
     private static let log = Logger(subsystem: "tonconnect-swift", category: "Session")
     private let opener: any WalletOpener
     private let returnStrategy: ReturnStrategy
@@ -31,10 +29,9 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     private let fetch: NativeFetch
 
     private let lock = NSLock()
-    /// The connect attempt waiting for the wallet: its ticket, and WHICH attempt
-    /// it belongs to (the attempt's sessionId). A cancel or a failure must tear
-    /// down its own attempt and nothing else — a fast connect A → cancel A →
-    /// connect B must not let A's cancellation take down B.
+    /// The connect attempt waiting for the wallet: its ticket and the attempt's
+    /// sessionId. A cancel or a failure tears down only its own attempt, so
+    /// connect A → cancel A → connect B leaves B intact.
     private struct PendingConnect {
         let attempt: String
         let continuation: CheckedContinuation<ConnectEvent, Error>
@@ -42,19 +39,17 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     private var pendingConnect: PendingConnect?
     private var sessionCrypto: SessionCrypto?
     private var gateway: ReconnectGateway?
-    /// The wallet's session client_id = envelope `from` (bundle.js:4017), NOT the account key.
+    /// The wallet's session client_id (the envelope's `from`), not the account key.
     private var walletPublicKey: [UInt8]?
-    /// Account address (ton_addr reply) of the active session — used to auto-fill
-    /// `from` in sendTransaction (JS SDK parity, bundle.js:6009).
+    /// Account address (ton_addr reply) of the active session; fills `from` in
+    /// sendTransaction when the caller leaves it nil.
     private var accountAddress: String?
     private var currentBridgeUrl: String?
     private var lastWalletEventId: Int?
     private var lifecycleObservers: [NSObjectProtocol] = []
 
-    /// FIFO persistence chain: store writes execute strictly in enqueue order.
-    /// Independent Tasks would race each other: clear() could land between an
-    /// update operation's load and save — and the save would "resurrect" the
-    /// deleted session (a lost-update race, observed in practice).
+    /// FIFO persistence chain: store writes run strictly in enqueue order, so a
+    /// clear() cannot land between another write's load and save.
     private var persistChain: Task<Void, Never> = Task {}
 
     private func enqueuePersist(_ operation: @escaping @Sendable () async -> Void) {
@@ -67,15 +62,9 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         lock.unlock()
     }
 
-    /// Enqueues a store write on the same FIFO chain and REPORTS a failure
-    /// instead of swallowing it.
-    ///
-    /// A failed write is not fatal on its own — the session lives in memory and
-    /// the next event rewrites it — but silence here was indistinguishable from
-    /// success. A Keychain that refuses to store meant a session that vanished at
-    /// the next launch with nothing, anywhere, to explain why. The log line is the
-    /// minimum a consumer needs to see that it happened; filter it in Console with
-    /// subsystem `tonconnect-swift`.
+    /// Enqueues a store write on the FIFO chain and logs a failure (subsystem
+    /// `tonconnect-swift`) instead of swallowing it. A failed write is not fatal:
+    /// the session stays in memory.
     private func persist(_ what: String,
                          _ write: @escaping @Sendable (NativeSessionStore) async throws -> Void) {
         let store = store
@@ -91,12 +80,9 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         }
     }
 
-    /// Enqueue a RESULT-returning operation on the FIFO chain. The RPC-id
-    /// increment is load-modify-save; merely awaiting the chain tail BEFORE a
-    /// direct increment only fixes the read race: two PARALLEL sends, having
-    /// awaited the chain, still read the same counter and took the same id —
-    /// the second ticket overwrote the first, hanging forever.
-    /// So the increment itself is serialized.
+    /// Enqueues a result-returning operation on the FIFO chain. Used for the
+    /// RPC-id increment (load-modify-save) so that parallel requests never get
+    /// the same id.
     private func enqueuePersistReturning<T: Sendable>(
         _ operation: @escaping @Sendable () async -> T
     ) async -> T {
@@ -115,16 +101,10 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     /// Tickets awaiting wallet RPC responses, keyed by AppRequest.id.
     private var pendingRPC: [String: CheckedContinuation<WalletResponse, Error>] = [:]
     private var pendingRPCTasks: [String: NativeFetchTask] = [:]
-    /// Tombstones: ids of requests that ended locally (cancelled, or their POST
-    /// failed or was refused) while the wallet may still answer them. Cancellation
-    /// is local — the bridge has no "recall" — and a failed POST does not prove
-    /// the message never reached the bridge. A reply WITHOUT an id is the problem:
-    /// it used to be adopted by whatever single request was in flight, i.e. a late
-    /// answer to the cancelled A resolved the unrelated B. While a tombstone
-    /// exists, id-less frames are not adopted at all. A tombstone is cleared only
-    /// by a wallet answer carrying its id (resolvePendingRPC) or by a session
-    /// boundary (failAllPendingRPC) — never by another local outcome for the same
-    /// id (retirePendingRPC).
+    /// Ids of requests that ended locally (cancelled, or POST failed or refused)
+    /// while the wallet may still answer them. While any exist, id-less replies
+    /// are not adopted. Cleared only by a wallet answer with that id
+    /// (resolvePendingRPC) or a session boundary (failAllPendingRPC).
     private var retiredRPCIDs: Set<String> = []
     /// connectUniversal race: participants and the winner.
     private var universalGateways: [ReconnectGateway] = []
@@ -166,10 +146,9 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     deinit {
         eventContinuation.finish()
         for observer in lifecycleObservers { NotificationCenter.default.removeObserver(observer) }
-        // An orphaned gateway would keep living on its own: its watchdog Task
-        // holds it strongly through a 30s sleep, and a live SSE stream is a
-        // CFNetwork connection; after a pause it would RE-subscribe to the
-        // bridge on behalf of a dead engine.
+        // A gateway outlives the engine unless closed: its watchdog Task holds
+        // it through a 30s sleep, and after a pause it would re-subscribe to
+        // the bridge.
         gateway?.close()
         for stale in universalGateways { stale.close() }
     }
@@ -177,7 +156,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     // MARK: - connect (synchronous prefix)
 
     public func connect(source: WalletConnectionSource, items: [ConnectItem]) async throws -> ConnectEvent {
-        // Fresh session keypair; sessionId = hex(pk) = our client_id.
+        // Fresh session keypair; sessionId = hex(pk) = the app's client_id.
         let crypto = SessionCrypto()
         let link: URL
         do {
@@ -193,10 +172,8 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
             lastWalletEventId = nil // new session — wallet-event count restarts (otherwise the replay guard would reject id=1)
             universalBridgeURLs = []
             universalWinner = nil
-            // The previous wallet's identity ends here. Left in place, a request
-            // issued while this connect waits passed the "active session" guard and
-            // went to the NEW bridge, encrypted to the OLD wallet's key, under the
-            // new client_id — a ticket nothing could ever answer.
+            // The previous wallet's identity ends here, so no request can be sent
+            // to the new bridge encrypted for the old wallet.
             walletPublicKey = nil
             accountAddress = nil
         }
@@ -204,12 +181,9 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         // restarts here — leaving them would let a new request overwrite a live ticket.
         failAllPendingRPC(Self.sessionEndedError)
 
-        // SDK parity: the pending session is persisted ALREADY at connect —
-        // walletPublicKey arrives with the wallet's reply. Otherwise pausing while
-        // the wallet is open (and opening it ALWAYS backgrounds us) lost the
-        // subscription forever: the store held either nothing or an old session
-        // with a foreign client_id. As a bonus, the old record stops being
-        // corrupted by foreign lastEventIds.
+        // The pending session is persisted at connect (SDK parity), so a pause
+        // while the wallet is open can resume the subscription; walletPublicKey
+        // is filled in from the wallet's reply.
         let keypair = crypto.stringifyKeypair()
         let pendingSession = NativeSession(
             publicKeyHex: keypair.publicKey,
@@ -227,18 +201,17 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         // ret=back goes only into the opened link; NO await between the tap and open
         opener.open(appendingReturnStrategy(to: link))
 
-        // Subscription happens INSIDE awaitConnectEvent, strictly after the ticket
-        // is registered: a fake transport delivers its frame synchronously, and if
-        // preempted between opening the gateway and registering the ticket,
-        // resolvePendingConnect found nil and silently dropped the result — the
-        // ticket waited forever (same "ticket before request" discipline as performRPC).
+        // The gateway opens inside awaitConnectEvent, after the ticket is
+        // registered, so a frame delivered synchronously cannot arrive before
+        // the ticket.
         return try await awaitConnectEvent(attempt: crypto.sessionId) { [self] in
             openGateway(bridgeUrl: source.bridgeUrl, clientId: crypto.sessionId, lastEventId: nil)
         }
     }
 
-    /// The wallet's tc:// link: universalLink + v=2, id=<our client_id>, r=<ConnectRequest JSON>.
-    /// Pure Swift — fast and synchronous; ConnectRequest is a Core DTO.
+    /// Builds the connect link: the wallet's universal link plus v=2,
+    /// id=<client_id>, r=<ConnectRequest JSON>; Telegram links carry them inside
+    /// `startapp`.
     private static func buildConnectLink(universalLink: String, manifestUrl: String,
                                          sessionId: String, items: [ConnectItem]) throws -> URL {
         let request = ConnectRequest(manifestUrl: manifestUrl, items: items)
@@ -246,9 +219,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         let requestJSON = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
         // Telegram Mini App wallets (t.me / tg://) cannot receive arbitrary query
         // parameters — the connect payload must travel inside `startapp` with
-        // Telegram's substitution encoding (SDK parity: universal-link.ts,
-        // generateTGUniversalLink). A regular v/id/r query is silently dropped by
-        // Telegram and the wallet opens on its default screen (observed on a live wallet).
+        // Telegram's substitution encoding (SDK parity: generateTGUniversalLink).
         if WalletLink.isTelegram(universalLink) {
             return try buildTelegramConnectLink(universalLink: universalLink,
                                                 sessionId: sessionId,
@@ -268,7 +239,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         return url
     }
     
-    /// SDK parity (universal-link.ts generateTGUniversalLink):
+    /// SDK parity (generateTGUniversalLink):
     /// `t.me/wallet?attach=wallet` → direct `t.me/wallet/start`, and the v/id/r
     /// params ride inside `startapp=tonconnect-<telegram-encoded>`.
     private static func buildTelegramConnectLink(universalLink: String,
@@ -314,11 +285,9 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     }
 
     /// Waiting ticket under the lock: exactly one resume; cancel resolves with
-    /// CancellationError; a repeated connect resolves the OLD ticket
-    /// (JSCoreEngine lesson, on-device 2026-07-19).
-    /// afterRegistering is the subscription start point: it runs AFTER the ticket
-    /// is registered so a synchronously delivered frame cannot outrun the ticket
-    /// (which would mean an eternal await).
+    /// CancellationError; a repeated connect resolves the old ticket.
+    /// afterRegistering is the subscription start point: it runs after the ticket
+    /// is registered so a synchronously delivered frame cannot outrun the ticket.
     private func awaitConnectEvent(attempt: String,
                                    afterRegistering register: @escaping () -> Void = {}) async throws -> ConnectEvent {
         try await withTaskCancellationHandler {
@@ -348,10 +317,8 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     ///
     /// A failure is a session boundary for the attempt: whatever it set up —
     /// the SSE line, the keypair, the pending record in the store — is torn
-    /// down, so a wallet that answers AFTER a cancel, a timeout or a decline
-    /// finds nothing to complete. Until this, cancellation only settled the
-    /// ticket: the line stayed open, unpause re-opened it, and a late Approve
-    /// silently produced a connected, persisted session the app had given up on.
+    /// down, so a wallet that answers after a cancel, a timeout or a decline
+    /// finds nothing to complete.
     private func resolvePendingConnect(_ result: Result<ConnectEvent, Error>, attempt: String? = nil) {
         let pending: PendingConnect? = lock.withLock {
             guard let current = pendingConnect else { return nil }
@@ -402,43 +369,33 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     // MARK: - incoming frames (dispatch)
 
     private func handleIncoming(sseId: String?, data: String) {
-        // W2: re-persist the id of EVERY frame — a frame id requires no trust in the
-        // frame's content, and reconnect after a cold restart must resume from the
-        // last frame, not from connect.
+        // Persist the id of every frame, so a reconnect after a cold start resumes
+        // from the last frame.
         if let sseId, !sseId.isEmpty {
             persist("update last event id") { try await $0.updateLastEventId(sseId) }
         }
-        // Bridge heartbeat — a service "I'm alive" frame (data: heartbeat), NOT an
-        // envelope. JS SDK parity (bundle.js: e.data === "heartbeat" → ignore);
-        // without the filter decodeIncoming throws on it and kills pendingConnect
-        // (observed on a live wallet).
+        // Bridge heartbeat frame (`data: heartbeat`), not an envelope; ignored
+        // (JS SDK parity).
         if data == "heartbeat" { return }
         let (crypto, pinnedWallet) = lock.withLock { (sessionCrypto, walletPublicKey) }
         guard let crypto else { return }
         do {
             // Once a wallet is pinned, only its frames get past this line (see
             // RPCEnvelope.decodeIncoming) — a stranger who knows the public
-            // client_id cannot answer our requests, re-pin the session or end it.
+            // client_id cannot answer the app's requests, re-pin the session or end it.
             let incoming = try RPCEnvelope.decodeIncoming(sseData: data, sessionCrypto: crypto,
                                                           expectedSender: pinnedWallet)
             dispatch(json: incoming.json, sseId: sseId, senderHex: incoming.senderPublicKeyHex,
                      walletPinned: pinnedWallet != nil)
         } catch {
-            // An undecodable frame is IGNORED and
-            // the engine keeps listening. Resolving the pending connect with an error
-            // turned every bridge service frame and any attacker-posted garbage (the
-            // client_id is public in a QR) into a connect killer. Ignoring still meets
-            // The real goal — no hang, no crash: the genuine wallet frame
-            // arrives next and resolves the ticket; the UI keeps its cancel/retry.
+            // An undecodable frame is ignored and listening continues; the
+            // client_id is public, so anyone can post garbage to it.
             return
         }
     }
 
-    /// The first look at a decrypted frame: which kind is it, and what event id
-    /// does it carry. The id is read the way ConnectEvent reads it — a number, or
-    /// a number in a string — because a probe that fails on `"id":"7"` used to
-    /// send the whole frame down the wrong branch, and a wallet's disconnect was
-    /// silently lost.
+    /// First look at a decrypted frame: its event kind and event id. The id is
+    /// read as a number or a numeric string, as ConnectEvent reads it.
     private struct IncomingProbe: Decodable {
         let event: String?
         let id: Int?
@@ -459,26 +416,26 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     }
 
     /// Before a wallet is pinned (a connect in flight) the only meaningful frame
-    /// is the wallet's connect reply; a disconnect or an RPC reply from a key we
-    /// have not accepted yet has nobody to speak for and is dropped.
+    /// is the wallet's connect reply; a disconnect or an RPC reply from a key not
+    /// accepted yet has nobody to speak for and is dropped.
     private func dispatch(json: String, sseId: String?, senderHex: String, walletPinned: Bool) {
         let probe = try? JSONDecoder().decode(IncomingProbe.self, from: Data(json.utf8))
         switch probe?.event {
         case "connect", "connect_error":
             handleConnectEvent(json: json, sseId: sseId, senderHex: senderHex)
         case "disconnect":
-            // Wallet-initiated teardown (BLOCKER 1): the ConnectEvent decoder does
-            // not understand this event — an explicit branch is mandatory.
+            // Wallet-initiated teardown; ConnectEvent does not decode this event,
+            // so it needs its own branch.
             guard walletPinned else { return }
             handleWalletDisconnect(eventId: probe?.id)
         default:
             guard walletPinned else { return }
-            handleWalletResponse(json: json) // "result"/"error" + "id" — a reply to our AppRequest
+            handleWalletResponse(json: json) // "result"/"error" + "id" — a reply to an AppRequest
         }
     }
 
     /// Strict monotonicity of incoming wallet events:
-    /// id ≤ already seen — a replay, rejected; a valid one is re-persisted (W2).
+    /// id ≤ already seen — a replay, rejected; a valid one is persisted.
     private func acceptWalletEventId(_ id: Int) -> Bool {
         lock.lock()
         if let seen = lastWalletEventId, id <= seen {
@@ -493,10 +450,8 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     }
 
     private func handleConnectEvent(json: String, sseId: String?, senderHex: String) {
-        // A connect event is an answer, and there has to be a question: with no
-        // connect in flight it is ignored. Otherwise a second "connect" — from
-        // the pinned wallet or, before pinning existed, from anyone — re-pinned
-        // the session and switched the account under the app's feet.
+        // A connect event with no connect in flight is ignored, so it cannot
+        // re-pin the session or switch the account.
         guard lock.withLock({ pendingConnect != nil }) else { return }
         let connectEvent: ConnectEvent
         do { connectEvent = try JSONDecoder().decode(ConnectEvent.self, from: Data(json.utf8)) }
@@ -528,9 +483,9 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         senderHex: String
     ) {
         // Pinning the wallet and taking the ticket happen under ONE lock: a cancel
-        // racing this frame either finds the ticket gone (we won: the session
-        // stands) or takes it first (it won: sessionCrypto is nil by the time we
-        // look, and the frame is dropped). No state is ever half-pinned.
+        // racing this frame either finds the ticket gone (the frame won: the session
+        // stands) or takes it first (the cancel won: sessionCrypto is nil by the
+        // time it is read, and the frame is dropped). No state is ever half-pinned.
         let taken: (ticket: PendingConnect, crypto: SessionCrypto, bridgeUrl: String?, walletEventId: Int?)? =
             lock.withLock {
                 guard let pending = pendingConnect, let crypto = sessionCrypto,
@@ -567,7 +522,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         return nil
     }
 
-    /// Wallet-initiated end of session (BLOCKER 1). Reaches here only from the
+    /// Wallet-initiated end of session. Reaches here only from the
     /// pinned wallet's key (handleIncoming refuses every other sender before
     /// decrypting) and only past the monotonicity check — so neither a stranger
     /// who knows the client_id nor a replayed frame can tear the session down.
@@ -576,7 +531,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         guard let eventId, acceptWalletEventId(eventId) else { return }
         eventContinuation.yield(.disconnected)
         let store = store
-        persist("clear the session") { try await $0.clear() } // only our own native key
+        persist("clear the session") { try await $0.clear() } // only the native engine's key
         lock.lock()
         let g = gateway
         gateway = nil
@@ -603,15 +558,13 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         guard let session, let bridgeUrl = session.bridgeUrl,
               session.walletPublicKeyHex != nil,
               let connectEventJSON = session.connectEventJSON else {
-            // A pending session (connect without a wallet reply) OR a record without
-            // a saved ConnectEvent (pre-Phase-8 format) is not a restorable
-            // connection: an honest throw → the facade goes .disconnected
-            // (re-connect), not into an eternal .restoring (observed on a live wallet).
+            // A pending session (no wallet reply) or a record without a saved
+            // ConnectEvent cannot be restored: throw, so the facade goes to
+            // .disconnected.
             throw TonConnectError.decodeFailure("no saved session to restore")
         }
-        // After a successful restore the facade WAITS for .connected from the
-        // event pump — JSCore delivered it via the JS SDK (onStatusChange);
-        // the native engine replays the saved ConnectEvent. Decode BEFORE side effects.
+        // The facade waits for .connected on the event stream; replay the saved
+        // ConnectEvent. Decode before any side effects.
         let restoredEvent: ConnectEvent
         do { restoredEvent = try JSONDecoder().decode(ConnectEvent.self, from: Data(connectEventJSON.utf8)) }
         catch { throw NativeErrorMapper.map(error) }
@@ -634,9 +587,8 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     // MARK: - RPC (sendTransaction / signData / disconnect)
 
     public func sendTransaction(_ payload: SendTransactionPayload) async throws -> WalletResponse {
-        // JS SDK parity (bundle.js:6009): from ?? account.address. Tonkeeper
-        // REQUIRES from/source (SendTransactionParam.init throws without them) and
-        // silently drops the request — tonkeeper/ios sources, observed on a live wallet.
+        // `from` defaults to the account address (JS SDK parity); Tonkeeper
+        // drops a request without it.
         let account = lock.withLock { accountAddress }
         let filled: SendTransactionPayload
         if payload.from == nil, let account {
@@ -660,18 +612,11 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         return try await performRPC(method: "signData", paramsJSON: [json])
     }
 
-    /// Tells the wallet, then ends the session locally — and the second half
-    /// does not depend on the first. The notice to the wallet is delivered to
-    /// the bridge (wallets are not required to reply, so awaiting an SSE reply
-    /// would hang forever); if the bridge is unreachable or answers 5xx, the
-    /// notice is lost, but the session still ends here: the record is cleared,
-    /// the line is closed, `.disconnected` is emitted, and the delivery error is
-    /// thrown AFTER all that, so the caller knows the wallet may still think it
-    /// is connected. Until this, a failed POST threw before any teardown: the
-    /// secret stayed in the Keychain, the next launch restored the session, and
-    /// a bridge that refused disconnects (or was simply down) made the session
-    /// impossible to end from this side at all. The vendored JS SDK removes the
-    /// session in both `catch` and `finally`; this now matches it.
+    /// Sends a disconnect notice to the bridge (no wallet reply is awaited), then
+    /// ends the session locally regardless of the result: clears the record,
+    /// closes the line, emits `.disconnected`. A delivery error is thrown
+    /// afterwards, so the caller knows the wallet may still consider itself
+    /// connected.
     public func disconnect() async throws {
         let (crypto, walletKey, bridgeUrl) = lock.withLock {
             (sessionCrypto, walletPublicKey, currentBridgeUrl)
@@ -697,9 +642,8 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         } catch { deliveryError = NativeErrorMapper.map(error) }
 
         // Local teardown, unconditionally. The clear goes through the same FIFO
-        // chain as every write, but its failure is REPORTED, not logged: a
-        // Keychain that keeps the secret after "disconnect succeeded" is worse
-        // than an error.
+        // chain as every write, but its failure is thrown rather than logged, so
+        // a kept secret is never reported as a successful disconnect.
         let clearResult: Result<Void, Error> = await enqueuePersistReturning { [store] in
             do { try await store.clear(); return .success(()) }
             catch { return .failure(error) }
@@ -716,7 +660,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         }
         failAllPendingRPC(Self.sessionEndedError)
         g?.close()
-        eventContinuation.yield(.disconnected) // the conformance suite expects the event on the stream
+        eventContinuation.yield(.disconnected) // observers get `.disconnected` on the stream
         if case .failure(let error) = clearResult { throw NativeErrorMapper.map(error) }
         if let deliveryError { throw deliveryError }
     }
@@ -785,14 +729,8 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
             resolvePendingRPC(id: Self.responseID(of: response), response)
             return
         }
-        // Wire tolerance: a wallet that answers without `id`. Such a frame cannot be
-        // correlated, so it is adopted only when exactly one request is in flight —
-        // then there is nothing to confuse it with. With two or more it is dropped:
-        // resolving the wrong operation is worse than resolving none. Before this,
-        // every such frame was dropped and the operation simply never returned.
-        // ...and only while no cancelled request could still be answered: after a
-        // cancel, an id-less frame may be the late answer to THAT request, and
-        // handing it to the one still in flight would resolve the wrong operation.
+        // A reply without `id` is adopted only when exactly one request is in
+        // flight and none is retired; otherwise it is dropped.
         let soleID: String? = lock.withLock {
             pendingRPC.count == 1 && retiredRPCIDs.isEmpty ? pendingRPC.keys.first : nil
         }
@@ -842,7 +780,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     /// wallet-initiated disconnect, or a fresh connect) makes pending tickets
     /// unanswerable: their wallet session is gone and the request-id counter
     /// restarts at 1, so a later request would overwrite a live ticket and leak its
-    /// continuation ("SWIFT TASK CONTINUATION MISUSE", observed).
+    /// continuation.
     private func failAllPendingRPC(_ error: Error) {
         lock.lock()
         let pending = pendingRPC
@@ -906,14 +844,12 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
 
     // MARK: - connectUniversal (bridge race, first-writer-wins)
 
-    /// "Second device" QR connect: N gateways to N bridges with a SINGLE
-    /// client_id; the wallet on THIS device is NOT opened (opensWallet=false) —
-    /// the link leaves only via the .connectLinkGenerated event. Dead bridges
-    /// quietly retry in the background on the cadence and cannot spoil the result
-    ///; no overall timeout is introduced (JS SDK parity —
-    /// decision_notes; the UI communicates "no connection").
+    /// QR connect: one client_id on several bridges; the first valid wallet reply
+    /// wins. No wallet is opened on this device; the link is published via
+    /// `.connectLinkGenerated`. Unreachable bridges keep retrying in the
+    /// background. No overall timeout (JS SDK parity).
     public func connectUniversal(bridgeURLs: [String], items: [ConnectItem]) async throws -> ConnectEvent {
-        guard !bridgeURLs.isEmpty else { // WR-02: an empty list would hang forever
+        guard !bridgeURLs.isEmpty else { // an empty list would never resolve
             throw TonConnectError.internalError(message: "connectUniversal requires at least one bridge URL")
         }
         let crypto = SessionCrypto() // one keypair/client_id for all bridges
@@ -962,10 +898,8 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
                                      clock: clock)
             opened.append((bridgeUrl, g))
         }
-        // A batch may already be running — two wakes in a row during a pending
-        // race, with no pause between them. Left unreferenced, the old batch kept
-        // its streams open for the life of the process: one more subscription per
-        // bridge under the same client_id, closed by nobody, not even deinit.
+        // A batch may already be running (two wakes with no pause between);
+        // close it before starting the new one.
         let stale: [ReconnectGateway] = lock.withLock {
             let stale = universalGateways
             universalGateways = opened.map(\.gateway)
@@ -981,15 +915,11 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         }
     }
 
-    /// first-writer-wins: the FIRST gateway whose frame SUCCESSFULLY decrypts into
-    /// a valid ConnectEvent.success wins. Corrupted ciphertext (decode throws) does
-    /// NOT win — stricter than the JS SDK (which closes the others on any first
-    /// message). What this cannot do is tell a wallet from an impostor: before the
-    /// first connect event nothing is pinned, and the client_id is public, so any
-    /// party that can reach one of the bridges — including the bridge itself —
-    /// can answer first with its own key. That is the protocol's shape, not a
-    /// gap this code can close; the list of bridges IS the list of parties
-    /// trusted to answer. Once the winner is pinned, every other key is refused.
+    /// First-writer-wins: the first gateway whose frame decrypts into a valid
+    /// ConnectEvent.success wins; a frame that fails to decode does not. Before
+    /// the winner is pinned any party that reaches a bridge can answer, so the
+    /// bridge list is the list of parties trusted to answer; after it, every
+    /// other key is refused.
     private func handleUniversalIncoming(gateway: ReconnectGateway, bridgeUrl: String,
                                          sseId: String?, data: String) {
         lock.lock()
@@ -1014,7 +944,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         guard universalWinner == nil else { lock.unlock(); return } // a single winner
         universalWinner = gateway
         currentBridgeUrl = bridgeUrl // the winning bridge is pinned in the session
-        self.gateway = gateway // from here on we live like a regular connect (RPC/pause/wake)
+        self.gateway = gateway // from here on it works as a regular connect (RPC/pause/wake)
         universalBridgeURLs = [] // race over — unpause takes the session path
         let losers = universalGateways.filter { $0 !== gateway }
         universalGateways = []
@@ -1026,7 +956,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         handleConnectEvent(json: incoming.json, sseId: sseId, senderHex: incoming.senderPublicKeyHex)
     }
 
-    // MARK: - lifecycle (mirror)
+    // MARK: - app lifecycle
 
     private func subscribeToAppLifecycle() {
         #if canImport(UIKit)
@@ -1086,8 +1016,7 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         }
     }
 
-    /// Test seams (the counterpart of lifecycle.simulateWake in JSCoreEngine):
-    /// UIKit notifications are unavailable in unit tests on macOS.
+    /// Test seams: UIKit lifecycle notifications are unavailable in macOS unit tests.
     func pauseForTesting() { pause() }
     func wakeForTesting() { unpause() }
     /// The tombstones, and a second local cancel of the same id (what the

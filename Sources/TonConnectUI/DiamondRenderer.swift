@@ -3,7 +3,7 @@ import Foundation
 
 /// Whether the 3D diamond may be shown at all. Once the device cannot keep up,
 /// every 3D diamond gives way to its still image until the app is launched
-/// again (upstream `performance.ts`, where it lasts until a reload).
+/// again.
 @MainActor
 final class DiamondAvailability: ObservableObject {
     static let shared = DiamondAvailability()
@@ -22,8 +22,7 @@ import Metal
 /// diamond on screen: the compiled shaders and the model's meshes. Nothing in
 /// it changes after `init`, so it is safe to hand between threads.
 final class DiamondResources: @unchecked Sendable {
-    /// WebGL's canvas is 8-bit, not colour managed, with a depth buffer and,
-    /// by default, antialiased; these match it.
+    /// The drawable's formats: 8-bit colour, not colour managed, with depth and 4× MSAA.
     static let colorPixelFormat = MTLPixelFormat.bgra8Unorm
     static let depthPixelFormat = MTLPixelFormat.depth32Float
     static let sampleCount = 4
@@ -69,8 +68,7 @@ final class DiamondResources: @unchecked Sendable {
         diamond.rasterSampleCount = Self.sampleCount
         diamondPipeline = try device.makeRenderPipelineState(descriptor: diamond)
 
-        // The sparkles are premultiplied and laid over the cut:
-        // upstream's `blendFunc(ONE, ONE_MINUS_SRC_ALPHA)`.
+        // The sparkles are premultiplied and laid over the cut.
         let sparkle = MTLRenderPipelineDescriptor()
         sparkle.vertexFunction = try function(DiamondShaders.sparkleVertexFunction)
         sparkle.fragmentFunction = try function(DiamondShaders.sparkleFragmentFunction)
@@ -147,7 +145,7 @@ final class DiamondResources: @unchecked Sendable {
 }
 
 /// Makes the shared ``DiamondResources`` once, off the main thread. A failure
-/// is not kept: the next diamond tries again, as upstream's does.
+/// is not kept: the next diamond tries again.
 @MainActor
 enum DiamondResourcesLoader {
     private static var loaded: DiamondResources?
@@ -309,7 +307,7 @@ final class DiamondModelUIView: UIView {
         view.backgroundColor = .clear
         view.isUserInteractionEnabled = false
         view.enableSetNeedsDisplay = false
-        // Upstream skips every other frame of a 120 Hz screen, which halves the GPU work.
+        // 60 fps, half the GPU work of a 120 Hz screen.
         view.preferredFramesPerSecond = 60
         view.autoResizeDrawable = false
         view.isPaused = true
@@ -413,8 +411,7 @@ final class DiamondModelUIView: UIView {
     }
 }
 
-/// An `MTKView` that hands each frame to a closure. Overriding `draw(_:)` is
-/// MetalKit's other way to draw, and keeps this off `MTKViewDelegate`.
+/// An `MTKView` that hands each frame to a closure.
 final class DiamondMetalView: MTKView {
     var onDraw: (() -> Void)?
 
@@ -425,7 +422,7 @@ final class DiamondMetalView: MTKView {
 
 /// Takes the first finger on the diamond from the moment it comes down, and
 /// keeps the sheet and the lists around it from reading the same drag as a
-/// swipe (upstream's `touch-action: none`).
+/// swipe.
 private final class DiamondTouchRecognizer: UIGestureRecognizer {
     var onDown: ((CGPoint, TimeInterval) -> Void)?
     var onMove: ((CGPoint, TimeInterval) -> Void)?

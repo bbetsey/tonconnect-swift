@@ -1,19 +1,15 @@
 import Foundation
 
-/// How the 3D diamond moves: upstream `components/diamond/renderer.ts`
-/// (@tonconnect/ui 6.0.0) without its canvas. It turns slowly on its own and
-/// three times when tapped. A finger turns it every way: round and round, and
-/// up and down with growing resistance; let go, it keeps the turn, carries on
-/// at the drag's speed or spins away after a flick, and tips back level. It
-/// swells while pressed, and each time it is shown the opening gives it a spin.
+/// How the 3D diamond moves, after @tonconnect/ui: it turns on its own, spins
+/// three times when tapped, follows a drag (pitch with growing resistance),
+/// keeps momentum or spins after a flick, tips back level, and swells while
+/// pressed. Each time it is shown, the opening gives it a spin.
 ///
 /// Angles are in degrees, distances in points, and durations in seconds of the
-/// scene clock, which stops while nothing is drawn, so the diamond goes on from
-/// the same angle instead of jumping ahead. Touch times are seconds of any
-/// steady clock. Upstream's mouse hover (twice the speed, half the swell) has
-/// no counterpart on a touch screen and is left out.
+/// scene clock, which stops while nothing is drawn. Touch times are seconds of
+/// any steady clock.
 struct DiamondMotion {
-    // MARK: - upstream's constants
+    // MARK: - constants
 
     /// Seconds the still takes to fade out over the first frame. The diamond
     /// stays put under it until then, so the two match.
@@ -29,7 +25,7 @@ struct DiamondMotion {
     static let growSpringThreshold = 0.0001
 
     static let fullTurn = 360.0
-    /// Seconds one turn of its own takes (upstream `TURN_DURATION`, `scene.ts`).
+    /// Seconds one turn of its own takes.
     static let turnDuration = 10.54
     /// Degrees per second of its own turning.
     static let idleSpeed = fullTurn / turnDuration
@@ -74,8 +70,8 @@ struct DiamondMotion {
     static let defaultFrameTime = 1.0 / 60
     static let maxFrameTime = 0.1
 
-    /// A wheel given a soft shove: its extra speed rises while the push lasts,
-    /// then glides back to nothing under friction, with no visible start or end.
+    /// Extra speed of the opening's spin: rises over `spinKickPush`, decays
+    /// over `spinKickFriction`; zero at the start.
     static func kickShape(_ elapsed: Double) -> Double {
         exp(-elapsed / spinKickFriction) - exp(-elapsed / spinKickPush)
     }
@@ -170,7 +166,7 @@ struct DiamondMotion {
     }
 
     /// The diamond is shown again: it lets go of a press it was left with and
-    /// gets the opening's spin again (upstream `attach`).
+    /// gets the opening's spin again.
     mutating func attach(pressScale: Double) {
         self.pressScale = pressScale
         isPressed = false
@@ -414,7 +410,7 @@ struct DiamondMotion {
     }
 }
 
-/// Watches the intervals between frames (upstream `performance.ts`): they grow
+/// Watches the intervals between frames: they grow
 /// when the GPU or the main thread cannot keep up, whatever the cause. Times
 /// are in seconds.
 struct DiamondFrameWatchdog {

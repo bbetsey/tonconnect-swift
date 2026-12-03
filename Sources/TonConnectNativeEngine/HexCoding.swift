@@ -1,8 +1,8 @@
 import Foundation
 
-/// Hex coding 1:1 with the oracle (@tonconnect/protocol: toHexString / hexToByteArray).
-/// The oracle's rules: lowercase, NO "0x", every byte exactly 2 characters
-/// (leading zero), an odd-length string → an error. Everything internal.
+/// Hex coding as @tonconnect/protocol's toHexString / hexToByteArray: lowercase,
+/// no "0x", every byte exactly 2 characters (leading zero); an odd-length string
+/// or a non-hex character throws.
 
 enum HexError: Error, Equatable {
     case oddLength

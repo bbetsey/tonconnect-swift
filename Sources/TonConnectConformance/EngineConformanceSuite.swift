@@ -58,8 +58,8 @@ public enum EngineConformanceSuite {
     public static func runSendTransactionReturnsTypedSuccess(factory: any EngineFactory) async throws {
         let engine = try await factory.makeEngine()
         _ = try await engine.connect(source: source, items: [.tonAddress(network: nil)])
-        // The protocol-valid minimum: the live SDK requires the user-friendly address
-        // form (base64url with a checksum) and non-empty messages; FakeEngine is payload-agnostic.
+        // The protocol-valid minimum: a user-friendly address (base64url with a
+        // checksum) and non-empty messages; FakeEngine ignores the payload.
         let payload = SendTransactionPayload(
             validUntil: nil, network: nil, from: nil,
             messages: [SendTransactionPayload.Message(
@@ -114,9 +114,8 @@ public enum EngineConformanceSuite {
     }
 }
 
-/// Empirical probe: if this @Test shows
-/// up in `swift test` output, library-target @Tests are discovered transitively
-/// through the linking test target.
+/// Shows in `swift test` output when @Tests declared in a library target are
+/// discovered through the test target that links it.
 @Suite struct ConformanceLibraryDiscoveryProbe {
     @Test func testLibraryTargetTestsAreDiscoveredBySwiftTest() {
         #expect(Bool(true))

@@ -1,8 +1,7 @@
 import SwiftUI
 import TonConnectCore
 
-/// The last few results, newest first, in memory only: what came back from the
-/// wallet after the sheet closed.
+/// The last five results, newest first, kept in memory only.
 @MainActor
 final class ResultsLog: ObservableObject {
     enum Outcome {

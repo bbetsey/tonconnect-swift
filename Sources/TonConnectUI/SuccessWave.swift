@@ -3,7 +3,7 @@ import SwiftUI
 /// The numbers of the success wave on the operation sheet: a ring that leaves
 /// the ring round the success badge, runs into the sheet's edges
 /// (``SuccessWaveCollision``) and stays on its outline as a glow
-/// (``SuccessWaveLanding``). Our own effect, not upstream's. Everything here is a pure
+/// (``SuccessWaveLanding``). Everything here is a pure
 /// function of elapsed time and the sheet's geometry; ``SuccessWaveView`` only
 /// draws it. Times count from the moment the operation succeeds.
 enum SuccessWave {
@@ -12,7 +12,7 @@ enum SuccessWave {
     static var delay: TimeInterval { SuccessMorph.waveDelay }
     /// The ring goes from the badge to just past the sheet's farthest corner in this long.
     static let travelDuration: TimeInterval = 0.6
-    /// The glow on the outline fades this long after the ring has left.
+    /// The glow on the outline fades over this long once the ring stops.
     static let glowFadeDuration: TimeInterval = 0.4
     /// The ring and its haze start fading this far into the travel and are
     /// gone when it ends: the outline's glow takes over from them.
@@ -171,14 +171,12 @@ extension TimingCurve {
     }
 }
 
-/// The wave's collision with the sheet's edges. The front does not pass
-/// through an edge: in every direction it travels to the edge and no further,
-/// slowing into it over the last stretch, so the ring flattens against a wall
-/// instead of being cut by it. Each edge is hit at its own moment, the nearest
-/// first, at the foot of the perpendicular from the badge. There the wall
-/// flashes, and from there the glow runs along the wall both ways, fast at
-/// first and slowing. Nothing comes back off a wall: the wave dies on it and
-/// its light stays there (``SuccessWaveGlow``). Pure functions of place and time.
+/// The wave's collision with the sheet's edges. In every direction the front
+/// travels to the edge and no further, slowing into it over the last stretch.
+/// Each edge is hit at its own moment, the nearest first, at the foot of the
+/// perpendicular from the badge; there the wall flashes, and the glow runs
+/// along the wall both ways, fast at first and slowing (``SuccessWaveGlow``).
+/// Pure functions of place and time.
 enum SuccessWaveCollision {
     typealias Edge = SuccessWaveLanding.Edge
 
@@ -194,7 +192,7 @@ enum SuccessWaveCollision {
     /// (the bell's width) and how fast it dies away.
     static let flashWidth: CGFloat = 56
     static let flashDuration: TimeInterval = 0.13
-    /// The flash at its strongest, on the nearest wall: a collision that is felt, not a bang.
+    /// The flash at its strongest, on the nearest wall.
     static let flashStrength = 1.0
     /// The glow takes this long to appear where the front has just arrived,
     /// and tapers to nothing over ``arrivalTaper`` at the head of its run...
@@ -362,11 +360,10 @@ enum SuccessWaveCollision {
     }
 }
 
-/// How the wave lands on the sheet's outline: not as an even band but like
-/// liquid thrown at the walls. It is deepest and brightest along the bottom,
-/// pools at the bottom corners, climbs the sides unevenly (higher on the
-/// leading side) and then sinks back, and its inner boundary is wavy and
-/// keeps moving. A pure function of the place on the outline and of time.
+/// How the wave lands on the sheet's outline: deepest and brightest along the
+/// bottom, deeper at the bottom corners, climbing the sides unevenly (higher on
+/// the leading side) and then sinking back, with a wavy, moving inner boundary.
+/// A pure function of the place on the outline and of time.
 enum SuccessWaveLanding {
     enum Edge: CaseIterable { case top, bottom, leading, trailing }
 
@@ -405,7 +402,7 @@ enum SuccessWaveLanding {
         return (first * 0.45 + second * 0.35 + third * 0.2)
     }
 
-    /// How much of its climb a side has left, `sinceLanding` being the share
+    /// How much of its climb a side has left, `fadeFraction` being the share
     /// of the glow's fade that has passed (0 while the ring still travels).
     static func climbShare(fadeFraction: Double) -> Double {
         let passed = min(max(fadeFraction, 0), 1)
@@ -452,14 +449,12 @@ enum SuccessWaveLanding {
     }
 }
 
-/// How the glow on the outline is put together so that it has no steps. It
-/// is not drawn strip by strip: each edge is a few whole bands, every one a
-/// fixed depth into the sheet and fading inwards, and what changes along the
-/// edge is how much of each band is there, shaded continuously. A place where
-/// the glow is 70 pt deep shows the bands on either side of 70 pt in their
-/// shares, so depth, brightness and colour all vary smoothly along the edge
-/// and across it. On top of them lie a shallow band of a hotter green on the
-/// wall itself and, in the flash, a bright line.
+/// How the glow on the outline is put together so that it has no steps: each
+/// edge is a few whole bands, each a fixed depth into the sheet and fading
+/// inwards, and along the edge only each band's share changes, shaded
+/// continuously. A place where the glow is 70 pt deep shows the two bands on
+/// either side of 70 pt in proportion. On top lie a shallow band of a hotter
+/// green on the wall itself and, in the flash, a bright line.
 enum SuccessWaveGlow {
     /// A colour of the glow, as plain numbers so that two can be mixed.
     struct Tint: Equatable {
@@ -578,9 +573,10 @@ enum SuccessWaveGlow {
     }
 }
 
-/// The dots of the success: on the inhale a multitude of them gathers out of
-/// the surroundings into a halo round the icon, and on the exhale they are
-/// thrown outward across the sheet, slowing and fading until the glow is gone.
+/// The dots of the success: on the inhale they gather out of the surroundings
+/// into a halo round the icon, and on the exhale they are thrown outward across
+/// the sheet, slowing and fading until shortly after the glow is gone
+/// (``lingerDuration``).
 /// Where each dot is and how bright is a pure function of time: the dots come
 /// from a seeded generator and nothing is kept from frame to frame.
 enum SuccessDots {
@@ -590,8 +586,8 @@ enum SuccessDots {
     static let gatherStart: TimeInterval = 0.04
     /// ...are gathered when the wave leaves, and thrown out with it...
     static var scatterStart: TimeInterval { SuccessMorph.waveDelay }
-    /// ...and the last of them outlives the glow by ``lingerDuration``, as
-    /// dust still settling; that is still before the sheet dismisses itself.
+    /// ...and the last of them outlives the glow by ``lingerDuration``, still
+    /// before the sheet dismisses itself.
     static let lingerDuration: TimeInterval = 0.35
     static var end: TimeInterval { SuccessWave.duration + lingerDuration }
     /// The halo: between these distances from the icon's centre (the icon is 34pt to its side).
@@ -720,7 +716,7 @@ struct SuccessWaveOriginKey: PreferenceKey {
 }
 
 /// The success wave and its dots, drawn once over the whole sheet: gradient
-/// fills, one stroke and small discs in a `Canvas`, with no blur pass and no
+/// fills, strokes and small discs in a `Canvas`, with no blur pass and no
 /// shader. It takes no part in layout or hit testing and removes itself when
 /// done. The sheet does not show it with Reduce Motion.
 struct SuccessWaveView: View {
@@ -1000,11 +996,9 @@ struct SuccessWaveView: View {
     }
 }
 
-/// Draws one moment of the wave, the glow and the dots while the operation is
-/// still pending, all but invisibly. The first time these are drawn after an
-/// install the renderer takes a fraction of a second to get ready for them;
-/// paid here, while the sheet only waits, it is not paid in the middle of the
-/// success. It is drawn once, not on a timeline.
+/// Draws one moment of the wave, the glow and the dots, all but invisibly,
+/// while the operation is pending, so the renderer's first-draw setup is not
+/// paid in the middle of the success. It is drawn once, not on a timeline.
 struct SuccessWaveWarmUpView: View {
     /// The badge's centre, in this view's coordinates.
     var center: CGPoint

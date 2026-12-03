@@ -1,10 +1,8 @@
 import JavaScriptCore
 
-/// EVERY SDK method calls createAbortController() first thing —
-/// without a global AbortController, connect/send/sign/disconnect/restore
-/// immediately throw ReferenceError: AbortController is not defined. Implemented
-/// in pure JS (an event emitter, no OS capabilities) — unlike fetch/EventSource,
-/// no native backend is needed.
+/// A global AbortController: the SDK creates one at the start of its methods,
+/// and without it connect/send/sign/disconnect/restore throw ReferenceError.
+/// Pure JS (an event emitter); unlike fetch/EventSource, no native backend.
 public final class AbortControllerPolyfill: JSPolyfill {
     public init() {}
     public func apply(to context: JSContext) {

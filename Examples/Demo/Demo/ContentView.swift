@@ -42,8 +42,8 @@ struct ContentView: View {
         }
     }
 
-    /// One capsule for every state: "Connect Wallet", then the address with a
-    /// menu to copy it or disconnect.
+    /// One capsule for every state: "Connect Wallet", "Connecting…", then the
+    /// address with a menu to copy it or disconnect.
     private var connectButton: some View {
         TonConnectButton(tonConnect, pickerPreferences: WalletPickerPreferences(isCompact: pickerIsCompact))
     }

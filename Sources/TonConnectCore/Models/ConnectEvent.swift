@@ -22,15 +22,10 @@ extension ConnectEvent: Codable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let event = try container.decode(String.self, forKey: .event)
-        // Wire tolerance (style): the spec numbers wallet events, but live
-        // wallets vary — Tonhub's bridge connect reply omits `id` entirely
-        // (tonwhales/wallet, TonConnectAuthenticateFragment: the QR/Link path
-        // builds the event without it; the JS SDK never checks it, so the bug is
-        // invisible in the browser ecosystem). A numeric string is accepted for
-        // symmetry with WalletResponse.id; a missing id becomes a synthetic 0 —
-        // the same default JSCoreEngine fabricates. Replay protection degrades
-        // gracefully: a fresh connect resets the monotonicity counter, and an
-        // id-less wallet disconnect is already ignored by the existing guard.
+        // Wire tolerance: the spec numbers wallet events, but some wallets
+        // (Tonhub) send a connect reply without `id`. A numeric string is
+        // accepted as for WalletResponse.id; a missing id becomes 0. A new
+        // connect resets the replay counter, so 0 does not block later events.
         let id: Int
         if let number = try? container.decode(Int.self, forKey: .id) {
             id = number
@@ -155,15 +150,14 @@ public struct TonAddressItemReply: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         address = try container.decode(String.self, forKey: .address)
-        // Wire tolerance (style): the spec's CHAIN is a string enum, but a
-        // hand-rolled wallet may serialize the network as a bare number.
+        // Wire tolerance: the spec's CHAIN is a string, but a wallet may send
+        // the network as a bare number.
         if let string = try? container.decode(String.self, forKey: .network) {
             network = string
         } else {
             network = String(try container.decode(Int.self, forKey: .network))
         }
-        // The JSCore glue always treated these as optional (live-wallet empirics:
-        // `?? ""`) — the native DTO mirrors that precedent.
+        // Some wallets omit these; a missing value becomes "".
         publicKey = try container.decodeIfPresent(String.self, forKey: .publicKey) ?? ""
         walletStateInit = try container.decodeIfPresent(String.self, forKey: .walletStateInit) ?? ""
     }
@@ -190,10 +184,8 @@ public struct TonProof: Codable, Equatable, Sendable {
         }
     }
 
-    /// Signature unix seconds. Per spec — int64: live Tonkeeper sends a NUMBER
-    /// (observed on a live wallet; the JS SDK validates isValidNumber). A numeric STRING
-    /// ("123") is accepted leniently (style) for wallets that serialize
-    /// int64 as a string; a number is always emitted outward (synthesized encode).
+    /// Signature time in unix seconds (int64 per spec). A numeric string
+    /// ("123") is also accepted; encoding always writes a number.
     public let timestamp: Int64
     public let domain: Domain
     public let signature: String
@@ -242,8 +234,9 @@ public struct DeviceInfo: Codable, Equatable, Sendable {
         case platform, appName, appVersion, maxProtocolVersion, features
     }
 
-    /// Wire tolerance (style): only what the engine actually needs is
-    /// required; a sparse DeviceInfo from a minimal wallet must not fail connect.
+    /// Wire tolerance: every field is optional, so a sparse DeviceInfo does not
+    /// fail connect. Defaults: platform `.unknown("unknown")`, empty strings,
+    /// protocol version 2, no features.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         platform = try container.decodeIfPresent(DevicePlatform.self, forKey: .platform)
@@ -338,9 +331,9 @@ extension Feature: Codable {
     }
 
     public init(from decoder: Decoder) throws {
-        // The spec's legacy form (observed on a live Tonkeeper): a features
-        // element may be a bare "SendTransaction" string — a deprecated alias of
-        // basic support (1 message). An unknown string → .unknown.
+        // The spec's legacy form: a features element may be a bare
+        // "SendTransaction" string, a deprecated alias of basic support
+        // (1 message). Any other string → .unknown.
         if let single = try? decoder.singleValueContainer(),
            let legacyName = try? single.decode(String.self) {
             switch legacyName {

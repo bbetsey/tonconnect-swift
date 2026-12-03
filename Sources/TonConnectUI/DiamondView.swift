@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The blue diamond of the Telegram apps (upstream `components/diamond`): a 3D
+/// The blue diamond of the Telegram apps: a 3D
 /// model that turns, spins when tapped and can be dragged, or its still image
 /// where the model cannot run smoothly or motion is reduced. The still also
 /// stands in for the model until its first frame, then fades out over it.
@@ -10,7 +10,7 @@ import SwiftUI
 /// On macOS it is the still image alone.
 struct DiamondView: View {
     var size: CGFloat
-    /// How much the diamond swells while it is pressed (upstream `pressScale`).
+    /// How much the diamond swells while it is pressed.
     var pressScale: CGFloat = 1.7
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

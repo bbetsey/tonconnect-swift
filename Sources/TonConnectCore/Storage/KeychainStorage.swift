@@ -1,25 +1,19 @@
 import Foundation
 import Security
 
-/// The default session store: `TonConnectStorage` on top of the Security
-/// framework. This is the package's only OS-privileged surface — everything else
-/// is plain networking — so the session survives app restarts and stays out of
-/// backups' plain text.
+/// The default session store: `TonConnectStorage` on top of the Keychain, so
+/// the session survives app restarts.
 ///
-/// Note that the Keychain is unavailable to a package's own test bundle without a
-/// host app (`errSecMissingEntitlement`); the suite therefore verifies parity
-/// against `InMemoryStorage` and checks the real thing from a hosted app.
+/// The Keychain is unavailable to a package's test bundle without a host app
+/// (`errSecMissingEntitlement`).
 public struct KeychainStorage: TonConnectStorage {
     private let service: String
 
     /// - Parameter service: the Keychain service the session is filed under.
     ///   Override it to keep two dApps inside one app from sharing a session.
     ///
-    /// The macOS deprecation is a misuse of the attribute in the service of an
-    /// honest diagnostic: nothing here is being replaced, the platform simply is
-    /// not supported. `unavailable` would say it better and cannot be used — it
-    /// is a hard error, and this type has to stay reachable from the test bundle,
-    /// which runs on macOS.
+    /// On macOS the initializer is marked deprecated to warn that the platform
+    /// is not supported; `unavailable` would break the macOS test build.
     #if os(macOS)
     @available(macOS, deprecated: 14, message: """
         macOS is not a supported platform. This writes to the legacy file-based \
@@ -35,12 +29,11 @@ public struct KeychainStorage: TonConnectStorage {
         let data = Data(value.utf8)
         var query = baseQuery(forKey: key)
         query[kSecValueData as String] = data
-        // Readable after first unlock; NOT the device-only variant used by the
-        // v1 app — deliberate divergence so the session survives app reinstall.
-        // The iCloud-sync attribute is intentionally never set (defaults to false —
-        // session material must not leave this device). Do NOT add a biometric
-        // access-control attribute here: combining it with an accessibility flag
-        // fails with errSecParam (-50).
+        // Readable after first unlock (not the device-only variant). The
+        // iCloud-sync attribute is never set (defaults to false), so session
+        // material stays on this device. A biometric access-control attribute
+        // cannot be added here: combined with an accessibility flag it fails
+        // with errSecParam (-50).
         query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
 
         let status = SecItemAdd(query as CFDictionary, nil)

@@ -13,17 +13,13 @@ public struct SSEEvent: Equatable, Sendable {
     }
 }
 
-/// An incremental `text/event-stream` framing parser. Pure Swift (SSE is
-/// parsed in Swift, JS receives ready-made events). Does NOT reconnect on its own —
-/// this is low-level framing; the reconnect policy is held above.
+/// An incremental `text/event-stream` framing parser. Framing only; the
+/// reconnect policy is held above.
 ///
-/// Bounded. The stream comes from a bridge, and a bridge is not trusted: one
-/// that sends bytes without ever sending a newline, or an event that never ends,
-/// used to be held in memory in full and rescanned from the start on every
-/// chunk — quadratic time and unbounded memory, on the app's side, at the
-/// bridge's discretion. Every buffer here has a ceiling (``Limits``); the first
-/// one crossed is recorded in ``violation``, after which the parser accepts
-/// nothing more. The owner of the stream is expected to close it.
+/// Bounded, because a bridge is not trusted: every buffer has a ceiling
+/// (``Limits``). The first ceiling crossed is recorded in ``violation``, after
+/// which the parser accepts nothing more; the owner of the stream is expected
+/// to close it.
 public struct SSEEventParser {
 
     /// Ceilings for what a single stream may make the parser hold. Real bridge

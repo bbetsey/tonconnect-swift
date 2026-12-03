@@ -4,11 +4,10 @@ import TonConnectCore
 import UIKit
 #endif
 
-/// Operation modal (ActionsModal parity from @tonconnect/ui), now the single
-/// status window for send/sign: pending → ~1.2s pause → jump to the wallet
-/// (ret=back brings us back) → animated result. StatusOverlay is retired.
-/// The cross/swipe: on pending it closes only the modal (the operation lives on),
-/// on a result it acknowledges "seen" (clearOperation).
+/// The operation sheet for send and sign: the pending screen, a jump to the
+/// wallet once the bridge has accepted the request, then the animated result.
+/// The cross/swipe: on pending it closes only the sheet (the operation goes on),
+/// on a result it marks the result as seen (clearOperation).
 struct OperationPendingSheetModifier: ViewModifier {
     @ObservedObject var tonConnect: TonConnect
     @State private var isPresented = false
@@ -60,10 +59,8 @@ private struct OperationSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The operation we already jumped to the wallet for. `.task(id:)` restarts on
-    /// every view re-appearance (returning from the wallet, a re-presented sheet),
-    /// and a second wake deeplink resets wallets that show a "waiting for request"
-    /// placeholder — the request screen visibly flips back to a skeleton.
+    /// The operation the wallet was already opened for: the wallet is opened at
+    /// most once per operation, even when `.task(id:)` restarts.
     @State private var jumpedForOperation: OperationState?
     /// Where the badge stood while the operation was pending, in the sheet's coordinates.
     @State private var waitingBadgeCenter: CGPoint?
@@ -87,8 +84,8 @@ private struct OperationSheet: View {
                         // goes: faded separately, the green fill would let the
                         // wallet's picture show through it.
                         .compositingGroup()
-                        // No wider than upstream's sheet in a wide one; the
-                        // wave and its glow still take the whole sheet.
+                        // No wider than `SheetLayout.contentMaxWidth` in a wide
+                        // sheet; the wave and its glow still take the whole sheet.
                         .frame(maxWidth: SheetLayout.contentMaxWidth)
                 }
             }
@@ -105,8 +102,7 @@ private struct OperationSheet: View {
                tonConnect.opensWalletAutomatically,
                let link = walletReturnLink {
                 Button { openWalletLink(link, fallback: openURL) } label: {
-                    // Upstream's action modal uses its default `Button` here,
-                    // as the picker does for Retry.
+                    // The same small pill as the picker's Retry.
                     SmallPill(title: "Open wallet", appearance: .primary)
                 }
                 .tcPressScale(PressScale.smallButton)
@@ -122,8 +118,7 @@ private struct OperationSheet: View {
         // column, so the icon and its texts are centred in the whole sheet.
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
-                // Upstream's `CloseIcon`, at the sheet's 22pt (the modal's
-                // `CloseButtonStyled` is a `sheetIconButton` too).
+                // The close glyph at the sheets' icon size (22pt).
                 TCGlyph.close.view
                     .frame(width: TCGlyph.sheetIconSide, height: TCGlyph.sheetIconSide)
                     .foregroundStyle(.primary)
@@ -172,20 +167,16 @@ private struct OperationSheet: View {
         .tcSheetBackground()
         .animation(operationAnimation, value: tonConnect.operation)
         .onAppear { loader.load() }
-        // The timing conductor. id = operation: a state change cancels the old task
-        // and starts a new one — the pre-wallet pause cannot outlive an arriving result.
+        // Keyed by the operation: a state change cancels the old task and starts
+        // a new one, so the wait before the jump cannot outlive an arriving result.
         .task(id: tonConnect.operation) {
             switch tonConnect.operation {
             case .pending:
                 // Exactly one wake per operation (see jumpedForOperation).
                 guard jumpedForOperation != tonConnect.operation else { break }
-                // SDK parity (onRequestSent → redirectAfterRequestSent): wake the
-                // wallet only once the bridge accepted the request. Waking earlier
-                // leaves wallets that show a "waiting for request" placeholder
-                // spinning until they give up with "Dapp Not Responding" — and
-                // backgrounding us mid-POST can stall the delivery itself.
-                // The ceiling keeps engines that never emit .requestSent (JSCore)
-                // on the previous timer-based behaviour.
+                // Open the wallet only after the bridge has accepted the request;
+                // opening it earlier can leave the wallet without the request.
+                // Engines that never report `.requestSent` wait out the 5 s ceiling.
                 let deadline = Date().addingTimeInterval(5)
                 while !tonConnect.isOperationRequestSent, Date() < deadline {
                     try? await Task.sleep(nanoseconds: 50_000_000)
@@ -238,7 +229,7 @@ private struct OperationSheet: View {
     }
 }
 
-// MARK: - results (steps 3-4)
+// MARK: - Results
 
 /// The pending screen and every outcome it turns into, as one view: the
 /// wallet's icon in its waiting ring (or the spinner, for a wallet the list
@@ -416,8 +407,8 @@ private struct OperationProgressView: View {
 
     @ViewBuilder
     private var badge: some View {
-        // Upstream shows the connected wallet's icon in the ring the picker's
-        // wait screen has; the spinner stays for a wallet the list does not know.
+        // The connected wallet's icon in the ring of the picker's wait screen;
+        // the spinner for a wallet the list does not know.
         if let wallet {
             WalletStatusIcon(status: status, round: isRound) {
                 AsyncImage(url: wallet.image) { image in
@@ -479,7 +470,7 @@ private struct SpinnerStatusBadge: View {
     }
 }
 
-/// Result haptics — iOS-only; on macOS (tests) it compiles to a no-op.
+/// Result haptics; a no-op where UIKit is unavailable.
 private func notifyHaptic(_ type: HapticType) {
     #if canImport(UIKit)
     let generator = UINotificationFeedbackGenerator()

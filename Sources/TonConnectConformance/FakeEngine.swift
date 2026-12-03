@@ -1,8 +1,8 @@
 import Foundation
 import TonConnectCore
 
-/// Deterministic hand-rolled test double: canned responses, call recording,
-/// event injection. Deliberately no mocking framework.
+/// Deterministic test double: canned responses, call recording, event
+/// injection.
 public final class FakeEngine: TonConnectEngine, @unchecked Sendable {
     public let events: AsyncStream<TonConnectEvent>
 

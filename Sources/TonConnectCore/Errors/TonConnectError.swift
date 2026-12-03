@@ -1,9 +1,9 @@
 import Foundation
 
-/// Errors leaving the engine — THREE families, the foundation of the UI's outcomes:
-/// "the wallet declined" is visually distinct from "a connectivity problem".
+/// Errors leaving the engine, in three families, so the UI can tell "the wallet
+/// declined" from "a connectivity problem".
 public enum TonConnectError: Error, Equatable, Sendable {
-    /// Family 1: the wallet deliberately declined (a spec code — spec/rpc.md/connect.md).
+    /// Family 1: the wallet declined (a TON Connect spec error code).
     case walletDeclined(code: Int, message: String)
     /// Family 2: a transport/network problem (no connectivity, a URLSession request timeout).
     case network(message: String)
@@ -15,7 +15,7 @@ public enum TonConnectError: Error, Equatable, Sendable {
     /// Family 3: an internal/JS error (a bridge bug, ReferenceError, malformed JSON).
     case internalError(message: String)
 
-    // — family 3's internal sub-cases —
+    // Family 3 sub-cases.
     case storageFailure(status: OSStatus)
     case decodeFailure(String)
 }
@@ -38,9 +38,8 @@ extension TonConnectError: LocalizedError {
         }
     }
 
-    /// `Duration` prints as attoseconds by default — "90.0 seconds" is what a
-    /// log reader wants. Whole seconds stay whole ("90"), fractions keep up to
-    /// three decimals ("0.25").
+    /// The duration in seconds: whole seconds stay whole ("90"), fractions keep
+    /// up to three decimals ("0.25").
     private static func seconds(in duration: Duration) -> String {
         let (seconds, attoseconds) = duration.components
         let total = Double(seconds) + Double(attoseconds) / 1e18

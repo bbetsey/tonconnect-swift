@@ -1,10 +1,8 @@
 import Foundation
 
-/// The connection source for a specific wallet.
-/// The shape is 1:1 with @tonconnect/sdk's WalletConnectionSourceHTTP
-/// {universalLink, bridgeUrl} (checked against Tonkeeper's entry in
-/// wallets-v2.json — universal_url / bridge[].url), so the wallet picker passes
-/// a registry entry straight through without repackaging.
+/// The connection source for a specific wallet: the same shape as
+/// @tonconnect/sdk's WalletConnectionSourceHTTP {universalLink, bridgeUrl},
+/// filled from a registry entry's `universal_url` and SSE `bridge[].url`.
 public struct WalletConnectionSource: Codable, Equatable, Sendable {
     public let universalLink: String
     public let bridgeUrl: String

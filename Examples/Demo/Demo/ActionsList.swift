@@ -19,19 +19,17 @@ struct ActionsList: View {
     }
 
     // Presets instead of input fields: every operation is one tap, and what it
-    // will send is shown read-only. An example should demonstrate the SDK, not a
-    // form validator.
+    // will send is shown read-only.
     private let amountTON = "0.01"
     private let signTextPreset = "Hello from TonConnect Demo"
     private let signBinaryPreset = "Binary demo payload"
-    // A fixed cell preset whose round-trip is verified: it decodes back to
-    // "Demo cell payload"
+    // A fixed cell holding the text "Demo cell payload"
     private let cellSchema = "message#_ text:string = Message;"
     private let cellPreset = "te6cckEBAQEAEwAAIkRlbW8gY2VsbCBwYXlsb2FkLLGnEA=="
 
     /// The operation waiting for the wallet; every row is disabled meanwhile.
     @State private var running: Action?
-    /// The operation started last — what the sheet's Retry repeats, so the
+    /// The operation started last: what the sheet's Retry repeats, and the
     /// title its outcome is logged under.
     @State private var lastAction: Action?
 
@@ -114,7 +112,7 @@ struct ActionsList: View {
         let network = tonConnect.account?.network   // from the session, never hard-coded
         switch action {
         case .send:
-            // the recipient is your own address, so a live run costs nothing
+            // sent to your own address, so a live run costs only the network fee
             guard let recipient = tonConnect.account?.userFriendlyAddress() else {
                 throw TonConnectError.internalError(message: "no connected account")
             }

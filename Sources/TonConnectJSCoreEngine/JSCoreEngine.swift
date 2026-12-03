@@ -6,17 +6,16 @@ import TonConnectTransport
 import UIKit
 #endif
 
-/// Stage 1 live engine: TonConnectEngine on top of JSCoreBridge + the vendored SDK.
-/// connect(source:) — synchronous link generation,
-/// events — a single __tcEmitEvent pump → AsyncStream,
-/// the session is assembled by the SDK itself via StorageBridge,
-/// lifecycle → pause/unpause, errors → 3 families.
+/// TonConnectEngine on top of JSCoreBridge and the vendored JS SDK:
+/// synchronous connect-link generation, a single __tcEmitEvent pump into
+/// `events`, the session kept by the SDK through StorageBridge, app lifecycle
+/// mapped to pause/unpause, errors mapped to the three TonConnectError families.
 public final class JSCoreEngine: TonConnectEngine, @unchecked Sendable {
     public let events: AsyncStream<TonConnectEvent>
 
     private let eventContinuation: AsyncStream<TonConnectEvent>.Continuation
-    internal let bridge: JSCoreBridge // internal: 03-09/tests
-    internal let lifecycle: LifecyclePolyfill // internal: simulateWake in tests, 03-09
+    internal let bridge: JSCoreBridge // internal: for tests
+    internal let lifecycle: LifecyclePolyfill // internal: simulateWake in tests
     private let opener: any WalletOpener
     private let lock = NSLock()
     private var pendingConnect: CheckedContinuation<ConnectEvent, Error>?
@@ -88,19 +87,16 @@ public final class JSCoreEngine: TonConnectEngine, @unchecked Sendable {
         }
         eventContinuation.yield(.connectLinkGenerated(url)) // for QR (UI) — clean, no ret
         if opensWallet {
-            // ret=back (TON Connect spec): the wallet returns to the app after
+            // ret=<returnStrategy>: where the wallet sends the user after
             // approval/rejection. Only in the opened link — in a QR for a second
-            // device "back" would point at the wrong app.
+            // device it would point at the wrong app.
             opener.open(appendingReturnStrategy(to: url)) // BEFORE the first await
         }
 
         // First await: wait for the wallet's reply from the single event pump (no
-        // timeout), but with honest cancellation: cancelling the Swift task
-        // resolves the ticket with CancellationError — previously cancellation never
-        // crossed the continuation and the facade hung in .connecting forever
-        // (on-device, 2026-07-19). A repeated connect while one is pending resolves
-        // the OLD ticket with cancellation instead of silently overwriting it
-        // ("performConnect leaked its continuation").
+        // timeout). Cancelling the Swift task resolves the ticket with
+        // CancellationError. A repeated connect while one is pending resolves the
+        // old ticket with CancellationError instead of overwriting it.
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 lock.lock()
@@ -122,14 +118,14 @@ public final class JSCoreEngine: TonConnectEngine, @unchecked Sendable {
 
     // MARK: - restore
 
-    /// The SDK assembles the session from storage itself (Keychain in production).
-    /// Success delivers the account via the .connected event through the event pump —
-    /// agreed with the facade.
+    /// The SDK assembles the session itself from the storage passed to init.
+    /// Success delivers the account via the .connected event through the event pump,
+    /// which the facade waits for.
     public func restoreConnection() async throws {
         do { _ = try await bridge.awaitPromise { ctx in ctx.evaluateScript("__tcRestore()")! } }
         catch { throw EngineErrorMapper.map(error) }
-        // The SDK finishes restore asynchronously (race — observed on device):
-        // poll connected with a ~2s ceiling instead of an instant check.
+        // The SDK finishes restore asynchronously: poll connected every 50 ms
+        // with a 2 s ceiling instead of an instant check.
         for _ in 0..<40 {
             let connected = bridge.perform { ctx in
                 ctx.evaluateScript("__tcIsConnected()")?.toBool() ?? false
@@ -175,7 +171,7 @@ public final class JSCoreEngine: TonConnectEngine, @unchecked Sendable {
     public func disconnect() async throws {
         do { _ = try await bridge.awaitPromise { ctx in ctx.evaluateScript("__tcDisconnect()")! } }
         catch { throw EngineErrorMapper.map(error) }
-        eventContinuation.yield(.disconnected) // the conformance suite expects the event on the stream
+        eventContinuation.yield(.disconnected) // observers get `.disconnected` on the stream
     }
 
     /// Cancelling a Swift Task does NOT cross the runtime boundary
@@ -196,14 +192,11 @@ public final class JSCoreEngine: TonConnectEngine, @unchecked Sendable {
         }
     }
 
-    /// The AbortController as a plain JSValue in a Swift box. It used to be a
-    /// JSManagedValue(value:andOwner: context) with a force-unwrapped `.value`:
-    /// the same conditional retention that emptied StorageBridge's promise
-    /// resolvers under GC (2026-09-07) — here it would have meant either a lost
-    /// abort or a crash. Nothing in JS references the controller, so a strong
-    /// JSValue forms no cycle. `@unchecked Sendable` because the cancellation
-    /// handler is a @Sendable closure and JSValue is not Sendable; the value is
-    /// only ever touched on the JS queue (perform/enqueue), which is the real guard.
+    /// The AbortController as a strong JSValue in a Swift box, so GC cannot
+    /// collect it before an abort. Nothing in JS references the controller, so
+    /// a strong JSValue forms no cycle. `@unchecked Sendable` because the
+    /// cancellation handler is a @Sendable closure and JSValue is not Sendable;
+    /// the value is only touched on the JS queue (perform/enqueue).
     private final class AbortControllerBox: @unchecked Sendable {
         let value: JSValue
         init(_ value: JSValue) { self.value = value }
@@ -232,7 +225,7 @@ public final class JSCoreEngine: TonConnectEngine, @unchecked Sendable {
     // MARK: - event pump (the single source)
 
     /// __tcEmitEvent from the glue. [weak self] — otherwise a retain cycle
-    /// engine→bridge→context→block→engine (DeinitLeakTests).
+    /// engine→bridge→context→block→engine.
     private func installEventReceiver(into context: JSContext) {
         let receive: @convention(block) (String) -> Void = { [weak self] json in
             self?.handleGlueEvent(json)
@@ -299,9 +292,8 @@ public final class JSCoreEngine: TonConnectEngine, @unchecked Sendable {
         return pendingConnect != nil
     }
 
-    /// The SDK's wallet object (onStatusChange) → ConnectEvent.success. Synthetic
-    /// id (0): the SDK has already protocol-validated the reply; what matters
-    /// outward is the payload.
+    /// The SDK's wallet object (onStatusChange) → ConnectEvent.success with a
+    /// synthetic id 0: the SDK has already validated the reply.
     private static func connectEvent(from wallet: GlueWallet) -> ConnectEvent {
         .success(
             id: 0,

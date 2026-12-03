@@ -1,33 +1,28 @@
 import Foundation
 import TonConnectTransport
 
-/// Reconnect layer on top of the honest NativeEventSource (the transport
-/// never reconnects itself — the whole reconnect policy lives here, additively).
+/// Reconnect layer on top of NativeEventSource, which never reconnects itself:
+/// the whole reconnect policy lives here.
 ///
-/// Single resource manager: exactly ONE live source under the lock.
-/// Every reconnect trigger (transport onError, heartbeat watchdog) goes through
-/// openSource(), which FIRST closes the current stream and then creates a new
-/// one — there are never two live SSE streams for one client_id.
+/// Exactly one live source under the lock. Every reconnect trigger (transport
+/// onError, heartbeat watchdog) goes through openSource(), which closes the
+/// current stream before creating a new one, so a client_id never has two live
+/// SSE streams.
 ///
-/// Cadence: first pause 2s, every following one 5s, indefinitely while the
-/// session lives; a successful onOpen resets the step. A deliberate design of
-/// this package, inspired by the JS SDK's numbers but NOT a 1:1 parity: the SDK
-/// keeps a flat 2s for SSE reconnect (defaultReconnectDelay) and a separate flat
-/// 5s for POST resend (defaultResendDelay); our POST /message is single-attempt,
-/// and 2s→5s is specifically the SSE-reconnect cadence. The delay is not
-/// observable by the wallet/bridge — spec parity is intact.
+/// Cadence: first pause 2s, every following one 5s, indefinitely until closed;
+/// a successful onOpen resets the step. (The JS SDK uses a flat 2s for SSE
+/// reconnect; the delay is not observable by the wallet or the bridge.)
 ///
-/// Quiet degradation: a dead host retries on the cadence with a
-/// real pause (never a 0-delay loop — we do not DoS the bridge) and without log
-/// spam; session/event ids are never printed.
+/// An unreachable host is retried on the cadence, always with a real pause and
+/// without logging; session and event ids are never printed.
 final class ReconnectGateway: @unchecked Sendable {
 
     private let bridgeUrl: String
     private let clientId: String
     private let sessionConfiguration: URLSessionConfiguration
     private let clock: any ReconnectClock
-    /// Watchdog threshold: 30s by default — [ASSUMED]: neither the spec nor
-    /// the SDK documents the heartbeat interval; the number comes from a live smoke test.
+    /// Watchdog threshold, 30s by default. Neither the spec nor the SDK
+    /// documents the bridge's heartbeat interval.
     private let heartbeatTimeout: TimeInterval
 
     /// Exposed to the engine: parsed events and the stream-open signal.
@@ -40,8 +35,8 @@ final class ReconnectGateway: @unchecked Sendable {
     private var reconnectStep = 0
     private var reconnectPending = false
     private var isClosed = false
-    /// The watchdog's "ticket number": every reset issues a new one; only the timer
-    /// holding the current number fires, stale ones stay silent.
+    /// The watchdog's generation: every reset issues a new one; only the timer
+    /// holding the current one fires.
     private var watchdogGeneration = 0
 
     init(bridgeUrl: String,
@@ -72,9 +67,9 @@ final class ReconnectGateway: @unchecked Sendable {
 
     // MARK: - single resource manager
 
-    /// The ONLY place an SSE stream is created: close the old one first, then
-    /// create the new one. last_event_id goes through the source's init, NOT
-    /// through eventsURL (single source of truth).
+    /// The only place an SSE stream is created: the old one is closed, then the
+    /// new one connected. last_event_id goes through the source's init, not
+    /// through eventsURL.
     private func openSource() {
         lock.lock()
         if isClosed { lock.unlock(); return }
@@ -129,8 +124,8 @@ final class ReconnectGateway: @unchecked Sendable {
 
     // MARK: - heartbeat watchdog
 
-    /// Re-arm the watchdog on ANY stream activity: open, an event, raw bytes
-    /// (a legacy heartbeat without data: produces no event but does send bytes).
+    /// Re-arms the watchdog on any stream activity: open, an event, raw bytes
+    /// (a heartbeat without `data:` produces no event but does send bytes).
     private func resetWatchdog() {
         lock.lock()
         guard !isClosed else { lock.unlock(); return }
@@ -143,8 +138,8 @@ final class ReconnectGateway: @unchecked Sendable {
             let stale = self.lock.withLock {
                 generation != self.watchdogGeneration || self.isClosed
             }
-            // Silence beyond the threshold is a "quiet death" of the connection
-            // (a NAT timeout URLSession never reports): logically the same as onError.
+            // Silence beyond the threshold means a dead connection URLSession
+            // does not report (e.g. a NAT timeout): treated like onError.
             if !stale { self.scheduleReconnect() }
         }
     }

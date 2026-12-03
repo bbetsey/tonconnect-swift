@@ -9,7 +9,7 @@ struct TimingCurve: Equatable {
     var x2: Double
     var y2: Double
 
-    /// Upstream's `EASE_STANDARD` (`styles/motion.ts`): changes inside the sheet.
+    /// Upstream's `EASE_STANDARD`: changes inside the sheet.
     static let standard = TimingCurve(x1: 0.4, y1: 0, x2: 0.2, y2: 1)
     /// CSS `ease-out`, the curve of both shines.
     static let easeOut = TimingCurve(x1: 0, y1: 0, x2: 0.58, y2: 1)
@@ -42,9 +42,7 @@ struct TimingCurve: Equatable {
     }
 }
 
-/// Timings of the wallet picker's motion, as upstream @tonconnect/ui 6.0.0 sets
-/// them (`styles/motion.ts`, `components/crossfade`, `mobile-universal-modal`,
-/// `components/wallet-status-icon`).
+/// Timings of the wallet picker's motion, after @tonconnect/ui.
 enum PickerMotion {
     /// The press scale of buttons and tiles (upstream `PRESS_TRANSITION`).
     static let pressDuration: TimeInterval = 0.2
@@ -87,7 +85,7 @@ enum PickerMotion {
 
     /// Screens change by a crossfade: the old one fades out where it was while
     /// the new one fades in a moment later. Opacity only, so it stays with
-    /// Reduce Motion, as upstream's does.
+    /// Reduce Motion.
     static var crossfade: AnyTransition {
         .asymmetric(
             insertion: .opacity.animation(
@@ -105,21 +103,19 @@ enum PickerMotion {
     }
 }
 
-/// How far a control shrinks while pressed: upstream's touch values
-/// (`connect-button/style.ts`, `wallet-item/style.ts`, `icon-button/style.ts`,
-/// and `button/style.ts`, whose `m` step of 0.04 doubles on touch).
+/// How far a control shrinks while pressed (upstream's touch values).
 enum PressScale {
     static let fullWidthButton: CGFloat = 0.96
     static let walletTile: CGFloat = 0.92
     static let headerButton: CGFloat = 0.92
     static let smallButton: CGFloat = 0.92
-    /// Upstream's "Other wallets" toggle is a plain button with no press transform.
+    /// No press transform: the "Other wallets" toggle.
     static let none: CGFloat = 1
 }
 
 /// When a shine crosses its control: `passes` crossings, each in the first
 /// `passDuration` of a `cycle`, the first one `delay` after the control appears.
-/// Then it stops for good (upstream: endless motion next to text distracts).
+/// Then it stops for good.
 struct ShineSchedule: Equatable {
     var delay: TimeInterval
     var cycle: TimeInterval
@@ -190,9 +186,9 @@ struct ShineOverlay: View {
 }
 
 /// Press feedback for every control of the picker: the label shrinks to `scale`
-/// while pressed and comes back, over upstream's 0.2s curve. The label draws
-/// its own background, so the whole control scales as one. Reduce Motion keeps
-/// it, as upstream does; a disabled control does not react.
+/// while pressed and comes back over 0.2s. The label draws its own
+/// background, so the whole control scales as one. Reduce Motion keeps it; a
+/// disabled control is dimmed to half opacity and does not react.
 struct PressScaleButtonStyle: ButtonStyle {
     var scale: CGFloat
 

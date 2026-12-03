@@ -5,9 +5,9 @@ import Foundation
 ///
 /// Every attempt that finishes is reported: the app's own call to
 /// `sendTransaction` or `signData`, and each repeat started by
-/// ``TonConnect/retryLastOperation()``. The second kind is the reason this
-/// type exists — a retry runs after the app's call has already thrown, so
-/// its outcome, the BOC or the signature included, has nowhere else to go.
+/// ``TonConnect/retryLastOperation()``. A retry's outcome, the BOC or the
+/// signature included, is reported only here, because the app's original call
+/// has already thrown.
 public struct OperationResult: Sendable {
     /// Which request this attempt was.
     public let kind: OperationKind

@@ -2,19 +2,17 @@ import JavaScriptCore
 import Security
 
 /// crypto.getRandomValues via SecRandomCopyBytes (Apple's CSPRNG).
-/// On status != errSecSuccess — fatalError, NEVER a silent fallback
-/// (the kit-ios print+undefined path is forbidden: weak randomness breaks the
-/// session cryptography without a sound).
+/// On status != errSecSuccess — fatalError, never a fallback: weak randomness
+/// would silently break the session cryptography.
 public final class SecureRandomPolyfill: JSPolyfill {
     public init() {}
 
     public func apply(to context: JSContext) {
         let getSecureRandomBytes: @convention(block) (Int) -> JSValue = { length in
-            precondition(length > 0, "getSecureRandomBytes: non-positive length \(length)") // V5 Input Validation
+            precondition(length > 0, "getSecureRandomBytes: non-positive length \(length)")
             // JSContext.current() — the context invoking the block right now.
             // Do not capture the context from apply(to:): the context holds the
-            // block, the block would hold the context — a strong-reference cycle
-            // whose leak would break the deinit tests.
+            // block, the block would hold the context — a strong-reference cycle.
             guard let context = JSContext.current() else {
                 fatalError("getSecureRandomBytes called outside a JSContext")
             }

@@ -1,19 +1,12 @@
 import SwiftUI
 
 /// How an operation ended, as the operation sheet shows it. Every outcome
-/// starts the same way, with the inhale of ``SuccessMorph``: the pending texts
-/// are drawn into the icon, the icon is squeezed, the dots gather into their
-/// halo and the icon's shape rounds off into a circle. They differ in what
-/// follows. The wave is the reward and belongs to the success alone.
+/// starts with the inhale of ``SuccessMorph``; only the success has a wave.
 ///
-/// - `declined`: calm, not an error. A grey circle with a cross; the dots are
-///   not thrown out but fall and fade, and the ring opens and dissolves.
-/// - `walletError`: a clear signal. A red circle with an exclamation mark, a
-///   short red pulse that dies well before the sheet's edges, and one damped
-///   sideways shake of the badge.
-/// - `networkProblem`: recoverable. An orange circle with a no-connection
-///   glyph in a ring broken into dashes; a retry plays the change backwards
-///   into the pending screen.
+/// - `success`: a green circle with a checkmark; the dots are thrown out with the wave.
+/// - `declined`: a grey circle with a cross; the dots fall and fade, the ring dissolves.
+/// - `walletError`: a red circle with an exclamation mark, a short red pulse and one damped shake.
+/// - `networkProblem`: an orange circle with a no-connection glyph in a dashed ring.
 enum OperationOutcome: Hashable {
     case success, declined, walletError, networkProblem
 }
@@ -80,7 +73,7 @@ enum OutcomeMotion {
 
     /// Declined: the squeeze is simply let go, slowly and with no push.
     static var release: Animation { .spring(response: 0.55, dampingFraction: 1) }
-    /// An error or a lost connection: back to its size at once, with no push.
+    /// An error or a lost connection: back to its size quickly, with a slight overshoot.
     static var settle: Animation { .spring(response: 0.3, dampingFraction: 0.85) }
 }
 
@@ -92,7 +85,7 @@ enum OutcomeDots {
     static let fallDuration: TimeInterval = 0.85
     static let fallDistance: ClosedRange<CGFloat> = 50...170
     static let fallSpread: CGFloat = 16
-    /// Wallet error: thrown out only this share of a success's throw, and gone at once.
+    /// Wallet error: thrown out only this share of a success's throw, fading out over this long.
     static let weakScatterDuration: TimeInterval = 0.32
     static let weakScatterShare: CGFloat = 0.12
     /// Network problem: they drift back out this share of the way they came, and fade.
@@ -195,8 +188,7 @@ struct OutcomeEffectsView: View {
     @State private var start = Date()
     @State private var isFinished = false
 
-    /// The dots are white on a dark sheet and dark grey on a light one: these
-    /// outcomes are not green.
+    /// The dots are white on a dark sheet and dark grey on a light one.
     static let lightSheetDotWhiteness = 0.28
     static let dotOpacity = 0.9
     static let pulseOpacity = 0.85

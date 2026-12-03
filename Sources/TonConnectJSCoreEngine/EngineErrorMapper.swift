@@ -3,7 +3,7 @@ import TonConnectCore
 
 /// Translates errors at the JSCoreEngine boundary into the three TonConnectError
 /// families. Rules:
-///  - a wallet rejection with a spec code (userDeclined=300 et al.) → .walletDeclined
+///  - a wallet rejection ("User rejects…", spec code 300) → .walletDeclined
 ///  - a transport/URLSession error (network, request timeout) → .network
 ///  - everything else (ReferenceError, JSBridgeError, corrupt JSON) → .internalError
 /// Never lets a JSBridgeError/JSValue/raw string escape.

@@ -4,8 +4,9 @@ import JavaScriptCore
 /// - self: tweetnacl detects the PRNG via self.crypto — without self it throws 'no PRNG'
 /// - performance.now: the SDK measures time on the restore/reconnect path
 /// - URL/URLSearchParams: the SDK builds universal links and bridge URLs via
-///   new URL(...) (a Web API absent in JSC). Only the surface the SDK touches is
-///   implemented: absolute-URL parsing, searchParams.append/get, toString.
+///   new URL(...) (a Web API absent in JSC). Only a small surface is
+///   implemented: absolute-URL parsing (plus a naive relative resolve against a
+///   base), searchParams append/set/get/has/delete, origin/search/href, toString.
 /// - TextEncoder/TextDecoder: the SDK's crypto encodes strings to bytes before the NaCl box
 public final class EnvironmentPolyfill: JSPolyfill {
     public init() {}

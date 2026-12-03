@@ -1,8 +1,8 @@
 import Foundation
 
 /// Session-scoped storage key scheme: "session.<sessionId>.<field>".
-/// A single default session exists today; the prefix is present from day one
-/// so multi-session support later needs no storage-format migration.
+/// Only the default session is used; the session id in the key allows several
+/// without a storage-format change.
 public enum SessionKey {
     public static let defaultSessionId = "default"
 

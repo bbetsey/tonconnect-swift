@@ -21,18 +21,17 @@ package struct WalletOpenAttempt: Equatable, Sendable {
     }
 }
 
-/// Opening a wallet directly, without a browser hop, wherever iOS allows it —
-/// with the plain open the package always did as the last resort.
+/// Opens a wallet directly, without a browser hop where iOS allows it; a plain
+/// open is the last resort.
 ///
 /// For an http(s) link:
 /// 1. the link as a universal link only — opens the wallet app if it claims
 ///    the link, and reports false without touching Safari if it does not;
 /// 2. for a t.me link, its `tg://` form (`WalletLink.telegramSchemeLink(for:)`)
 ///    — reports false when Telegram is not installed;
-/// 3. the link opened plainly, exactly as before: Safari, then whatever the
-///    page hands on to.
+/// 3. the link opened plainly (may go through Safari).
 ///
-/// Any other link (a custom scheme) is opened plainly, as before.
+/// Any other link (a custom scheme) is opened plainly.
 /// Each step starts only after the previous one reported false; nothing here
 /// asks `canOpenURL`, so the host app declares nothing in its Info.plist.
 ///
@@ -69,7 +68,7 @@ package enum WalletOpenSequence {
 }
 
 #if canImport(UIKit)
-/// The production opener. Deliberately the completion-handler overload, NOT async —
+/// The production opener. Uses the completion-handler overload, not async —
 /// the async variant would insert an await between the gesture and open(), and iOS
 /// would refuse to open the wallet.
 ///
@@ -81,7 +80,7 @@ public struct SystemWalletOpener: WalletOpener {
 
     public init() {}
     public func open(_ url: URL) {
-        // UIApplication.open is a main-thread-only API (flagged by the Main Thread Checker).
+        // UIApplication.open is a main-thread-only API.
         // The completion-handler overload, no await; every later step runs from a
         // completion, which UIKit calls on the main thread.
         if Thread.isMainThread {

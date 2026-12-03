@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// A wallet's icon showing where a request to that wallet stands (upstream
-/// `components/wallet-status-icon`, 6.0.0): the icon in a ring of its own
+/// A wallet's icon showing where a request to that wallet stands (after
+/// @tonconnect/ui's wallet status icon): the icon in a ring of its own
 /// shape, kept the same distance from it on every side. With an error the ring
 /// turns the error colour and a badge sits in a hole cut out of the icon's
 /// corner. While waiting, a lit quarter of the ring runs round it.
 ///
-/// The results are ours, not upstream's, for the operation sheet
-/// (``OperationOutcome``). For each of them the icon's own shape rounds off
-/// into a circle, a little smaller, and the picture dissolves into a fill
+/// The results are for the operation sheet (``OperationOutcome``). For each
+/// of them the icon's own shape rounds off into a circle, a little smaller,
+/// and the picture dissolves into a fill
 /// with a white glyph (``SuccessMorph``); the ring becomes round with it.
 /// `success`: green with a checkmark, the lit part closing into a whole
 /// green ring. `declined`: grey with a cross, the ring opening and
@@ -28,8 +28,7 @@ struct WalletStatusIcon<Icon: View>: View {
 
     private typealias Metrics = WalletStatusIconMetrics
     private var isResult: Bool { status.isResult }
-    /// What the results' animations follow: it does not change between
-    /// upstream's own two states, which switch as they always did.
+    /// The status the result animations follow: `nil` for `waiting` and `error`.
     private var result: Status? { isResult ? status : nil }
 
     var body: some View {
@@ -42,7 +41,7 @@ struct WalletStatusIcon<Icon: View>: View {
                 .animation(SuccessMorph.ring, value: result)
                 .mask(cutOut(center: Metrics.badgeCenter - (Metrics.boxSize - Metrics.iconSize) / 2,
                              side: Metrics.iconSize))
-                // Upstream's mask clips the shadow too, so only the waiting icon casts one.
+                // Only the waiting icon casts a shadow.
                 .shadow(color: .black.opacity(status == .waiting ? 0.25 : 0), radius: 12, y: 8)
             if status == .error {
                 ErrorBadge()
@@ -205,18 +204,18 @@ struct WalletStatusIcon<Icon: View>: View {
 enum WalletStatusIconStatus: Equatable {
     case waiting, error, success, declined, walletError, networkProblem
 
-    /// One of the operation sheet's results, as opposed to upstream's two states.
+    /// One of the operation sheet's results, as opposed to `waiting` and `error`.
     var isResult: Bool { self != .waiting && self != .error }
 }
 
-/// The sizes of ``WalletStatusIcon``: upstream's `style.ts`, for its default
+/// The sizes of ``WalletStatusIcon``, after @tonconnect/ui, for its default
 /// `m` border radius. Outside the generic view so that the success wave, which
 /// starts on the ring, can ask for them.
 enum WalletStatusIconMetrics {
     static let boxSize: CGFloat = 92
     static let iconSize: CGFloat = 68
     static let iconRadius: CGFloat = 20
-    /// The success disc and its ring, as a share of the icon's and the ring's size.
+    /// A result's disc and its ring, as a share of the icon's and the ring's size.
     static let successScale: CGFloat = 0.88
     /// Clear space between the icon and the ring.
     static let ringGap: CGFloat = 6
@@ -333,10 +332,9 @@ private struct ErrorBadge: View {
     }
 }
 
-/// The lit part of the waiting ring (upstream's `segment`): a stretch of the
-/// ring's outline with round ends, running round it for as long as it is shown.
-/// One lap takes 1.4s, linear; with Reduce Motion it slows to 4s, as upstream's
-/// does, rather than stopping.
+/// The lit part of the waiting ring: a stretch of the ring's outline with
+/// round ends, running round it for as long as it is shown. One lap takes
+/// 1.4s, linear; with Reduce Motion it slows to 4s rather than stopping.
 private struct RunningRingSegment<Outline: Shape>: View {
     var shape: Outline
     var color: Color
