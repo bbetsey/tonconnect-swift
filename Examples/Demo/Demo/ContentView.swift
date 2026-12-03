@@ -8,6 +8,7 @@ import TonConnectUI
 struct ContentView: View {
     @EnvironmentObject var tonConnect: TonConnect
     @AppStorage("pickerIsCompact") private var pickerIsCompact = false
+    @AppStorage("classicLook") private var classicLook = false
     @StateObject private var results = ResultsLog()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -37,6 +38,8 @@ struct ContentView: View {
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: tonConnect.account == nil)
         .tonConnectOperationSheet(tonConnect)
+        // After the operation sheet, so the sheet's content gets it too.
+        .tonConnectLook(classicLook ? .classic : .liquidGlass)
         .onChange(of: tonConnect.account == nil) { disconnected in
             if disconnected { results.clear() }
         }
