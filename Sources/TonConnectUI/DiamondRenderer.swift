@@ -153,9 +153,6 @@ enum DiamondResourcesLoader {
     private static var loaded: DiamondResources?
     private static var waiting: [(DiamondResources?) -> Void] = []
 
-    /// Whether a diamond shown now has its model at once.
-    static var isLoaded: Bool { loaded != nil }
-
     static func load(_ completion: @escaping (DiamondResources?) -> Void) {
         if let loaded {
             completion(loaded)

@@ -94,6 +94,14 @@ public struct WalletPickerSheet: View {
     private let preferences: WalletPickerPreferences
 
     /// Present this yourself only if you are not using ``TonConnectButton``,
+    /// which opens the picker on its own. Shows the standard home screen.
+    ///
+    /// - Parameter tonConnect: The facade the picker connects through.
+    public init(tonConnect: TonConnect) {
+        self.init(tonConnect: tonConnect, preferences: WalletPickerPreferences())
+    }
+
+    /// Present this yourself only if you are not using ``TonConnectButton``,
     /// which opens the picker on its own.
     ///
     /// - Parameters:
@@ -738,12 +746,15 @@ public struct WalletPickerSheet: View {
         }
         connectionFailed = false
         connectionDeclined = false
+        connectTask?.cancel()
         connectTask = Task {
             do {
                 try await tonConnect.connect(source: source,
                                               items: [.tonAddress(network: nil),
                                                       .tonProof(payload: "tcui-\(UUID().uuidString)")])
             } catch {
+                // A cancelled attempt (Retry, Back, the sheet closing) shows nothing.
+                guard !Task.isCancelled else { return }
                 // Stay on the wallet screen. Upstream says "declined" for every
                 // failure; we keep that word for the wallet's own refusal and say
                 // "failed" when the wallet never got to answer.
@@ -823,6 +834,7 @@ public struct WalletPickerSheet: View {
         let wallets = loader.wallets
         guard !WalletsListEntry.sseBridgeURLs(of: wallets).isEmpty else { return }
         show(.homeQR)
+        connectTask?.cancel()
         connectTask = Task {
             try? await tonConnect.connectWithQR(wallets: wallets,
                                                 items: [.tonAddress(network: nil),
