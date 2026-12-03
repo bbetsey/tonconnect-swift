@@ -19,7 +19,7 @@ struct Uniforms {
     float4x4 projection;
     float4x4 inverseModel;
     float4 parameters; // time, refraction, brightness, sparkles
-    float4 viewport;   // width, height, optical plane count, unused
+    float4 viewport;   // width, height, optical plane count, above zero: one centred sparkle
     float4 sparkleShape; // main layer scale, contour morph, core scale, star glow scale
     float4 sparkleHalo;  // circular glow scale, main face rotation, horizontal correction, visibility
     float4 crownGradient;
@@ -152,7 +152,7 @@ static float3 illustratedFacets(float3 color, Raster inputData, constant Uniform
     if (inputData.facetWeights.y > 0.0) {
         // Both crown triangles meet at the same upper junction.
         const float2 crownJunction = float2(258.8,128.9);
-        // Authored lower corners now share the same projection as the mesh.
+        // Authored lower corners share the same projection as the mesh.
         const float2 crownBaseLeft = float2(108.8,240.8);
         const float2 crownBaseRight = float2(406.8,240.8);
         float3 left = facetBarycentric(p, float2(142.1,106.3), crownJunction, crownBaseLeft);
@@ -411,7 +411,7 @@ static float4 diamondSurface(Raster inputData, constant Uniforms &u) {
     float3 localView = (u.inverseModel * float4(-view, 0.0)).xyz;
     float3 localNormal = normalize((u.inverseModel * float4(n, 0.0)).xyz);
     float3 transmitted = refract(localView, localNormal, 1.0 / 1.62);
-    // Zero internal bounces on every device; retain the existing material mapping.
+    // Zero internal bounces.
     float3 optical = float3(0.0);
     float3 reflection = studio(reflect(-view, n), u.lightSweep.y);
     float fresnel = 0.08 + 0.46 * pow(1.0 - saturate(dot(n, view)), 4.0);

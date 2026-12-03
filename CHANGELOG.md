@@ -46,8 +46,9 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 - `WalletsListEntry.displayName`: the name without a trailing note in
   parentheses, so "Walt (ex. Wallet)" becomes "Walt". The picker shows it on
   tiles, buttons, titles and captions.
-- The QR screens have Open Link and Copy Link buttons under the code, both on
-  the link the QR encodes. Copy Link reads "Copied" for a moment after a tap.
+- The QR screens have Open Link and Copy Link buttons under the code. Copy Link
+  copies the link the QR encodes and reads "Copied" for a moment after a tap;
+  Open Link opens that link with the return strategy added.
 
 ### Changed
 
@@ -159,7 +160,9 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   is that file as of 2026-11-28: 38 entries, 32 of which apply on iOS (an `ios`
   platform and an SSE bridge) on 25 distinct bridges — up from 36 entries and
   30 on iOS. New: `telegram`, `sociawallet`, and the chrome-only `giftpass`
-  and `guarda`; gone: `nicegramWallet` and the chrome-only `tonwallet`.
+  and `guarda`; gone: `nicegramWallet` and the chrome-only `tonwallet`. The list
+  cached on disk moves to a new file and the one 1.0.1 wrote is removed, so an
+  old cache cannot hide the newer snapshot while the network is unreachable.
   `telegram-wallet` is renamed "Walt (ex. Wallet)" and its link moved from
   `t.me/wallet` to `t.me/walt`; Tonkeeper is renamed "Keeper"; Bron now
   declares iOS and Android, Gram Wallet adds chrome, and DeWallet moved its

@@ -12,6 +12,8 @@ public final class WalletsListLoader: ObservableObject {
     private let session: URLSession
     private let bundle: Bundle
     private let cacheURL: URL
+    private static let cacheFileName = "tonconnect-wallets-registry.json"
+    private static let retiredCacheFileName = "tonconnect-wallets-v2.json"
 
     /// The defaults are what an app wants; the parameters exist so tests can
     /// point the loader at their own session, cache directory and bundle.
@@ -20,7 +22,9 @@ public final class WalletsListLoader: ObservableObject {
         self.bundle = bundle ?? .module
         // The OS caches directory (not Documents): recoverable data, excluded from iCloud backups.
         let dir = cacheDirectory ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        self.cacheURL = dir.appendingPathComponent("tonconnect-wallets-v2.json")
+        self.cacheURL = dir.appendingPathComponent(Self.cacheFileName)
+        // The cache 1.0.1 wrote must not outrank the bundled snapshot.
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent(Self.retiredCacheFileName))
     }
 
     /// Publishes the best list available right now, then refreshes from the
