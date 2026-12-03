@@ -12,8 +12,10 @@ enum SuccessWave {
     static var delay: TimeInterval { SuccessMorph.waveDelay }
     /// The ring goes from the badge to just past the sheet's farthest corner in this long.
     static let travelDuration: TimeInterval = 0.6
-    /// The glow on the outline fades over this long once the ring stops.
-    static let glowFadeDuration: TimeInterval = 0.4
+    /// The glow on the outline fades over this long once the ring stops. It
+    /// outlasts the sheet's own dismissal of a success, so the sheet leaves
+    /// with some of the glow still on it.
+    static let glowFadeDuration: TimeInterval = 1.25
     /// The ring and its haze start fading this far into the travel and are
     /// gone when it ends: the outline's glow takes over from them.
     static let waveFadeStart = 0.5
@@ -575,8 +577,7 @@ enum SuccessWaveGlow {
 
 /// The dots of the success: on the inhale they gather out of the surroundings
 /// into a halo round the icon, and on the exhale they are thrown outward across
-/// the sheet, slowing and fading until shortly after the glow is gone
-/// (``lingerDuration``).
+/// the sheet, slowing and fading (``scatterDuration``).
 /// Where each dot is and how bright is a pure function of time: the dots come
 /// from a seeded generator and nothing is kept from frame to frame.
 enum SuccessDots {
@@ -586,12 +587,11 @@ enum SuccessDots {
     static let gatherStart: TimeInterval = 0.04
     /// ...are gathered when the wave leaves, and thrown out with it...
     static var scatterStart: TimeInterval { SuccessMorph.waveDelay }
-    /// ...and the last of them outlives the glow by ``lingerDuration``, still
-    /// before the sheet dismisses itself.
-    static let lingerDuration: TimeInterval = 0.35
-    static var end: TimeInterval { SuccessWave.duration + lingerDuration }
+    /// ...and the last of them is gone this long after that, with the glow.
+    static let scatterDuration: TimeInterval = 1.85
+    static var end: TimeInterval { scatterStart + scatterDuration }
     /// The halo: between these distances from the icon's centre (the icon is 34pt to its side).
-    static let haloRadius: ClosedRange<CGFloat> = 50...72
+    static let haloRadius: ClosedRange<CGFloat> = 38...56
     /// A dot appears this much farther out and is drawn in to the halo.
     static let gatherDistance: ClosedRange<CGFloat> = 22...80
     /// Thrown out, it ends this much farther than the halo.
@@ -726,15 +726,18 @@ struct SuccessWaveView: View {
     var waitingCenter: CGPoint
     /// The radius of the ring round the badge.
     var startRadius: CGFloat
+    /// When the wave started, for a view that takes over a wave already
+    /// running; `nil` starts it when the view appears.
+    var startedAt: Date?
 
     @Environment(\.colorScheme) private var colorScheme
-    @State private var start = Date()
+    @State private var appeared = Date()
     @State private var isFinished = false
 
     var body: some View {
         if !isFinished {
             TimelineView(.animation) { context in
-                let elapsed = context.date.timeIntervalSince(start)
+                let elapsed = context.date.timeIntervalSince(startedAt ?? appeared)
                 let style = SuccessWave.Style.style(for: colorScheme)
                 Canvas { context, size in
                     if style.isAdditive { context.blendMode = .plusLighter }

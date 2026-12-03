@@ -49,6 +49,12 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
 - The QR screens have Open Link and Copy Link buttons under the code. Copy Link
   copies the link the QR encodes and reads "Copied" for a moment after a tap;
   Open Link opens that link with the return strategy added.
+- `TonConnectLook` and the `tonConnectLook(_:)` view modifier. `.liquidGlass`,
+  the default, keeps Liquid Glass on iOS and macOS 26 and later and the
+  classic look below; `.classic` gives the button, the picker and the
+  operation sheet the classic look on every system version. The views read it
+  from the environment, so it goes on the app's root, after
+  `tonConnectOperationSheet(_:)`.
 
 ### Changed
 
@@ -92,8 +98,9 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   the ring's lap takes 4 seconds, and the crossfade and the press feedback
   stay.
 - The picker's controls are drawn as upstream draws them. The round buttons in
-  the header are 44pt circles: Liquid Glass on iOS 26 and later, a light chip
-  with a soft shadow below. The close button of the operation sheet is the
+  the header are 44pt circles: Liquid Glass on iOS 26 and later (unless the
+  app asks for the classic look), a light chip with a soft shadow below. The
+  close button of the operation sheet is the
   same 44pt circle, where it was 32pt, and below iOS 26 the same light chip
   as the picker's, where it was a grey disc. The glyphs on those circles (close,
   back and the home screen's QR) are upstream's icons, drawn at 22pt, where
@@ -107,7 +114,7 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   dark theme and white in the light one, its blue-grey secondary text, and a
   light chip for the "View all wallets" tile, where they were the system's
   sheets and greys. On iOS 26 and later they stay the system's Liquid Glass
-  sheets.
+  sheets, unless the app asks for the classic look.
 - While an operation waits for the wallet, the sheet shows the connected
   wallet's icon in the ring with the running segment, as upstream's does,
   where it showed a spinner; the spinner remains for a wallet the list does
@@ -178,13 +185,15 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   wait for the answer, and a request or restore still waits for it, as before.
 - A successful operation no longer swaps the pending screen for a separate
   result with confetti. The wallet's icon on the operation sheet becomes the
-  result itself: the pending texts and "Open wallet" are drawn into the icon
-  as they fade, a multitude of small dots gathers into a halo round it, and
-  the icon moves to the middle of the sheet, squeezed on the way. Its waiting
-  ring closes and turns green, its shape rounds off into a circle, and the
-  picture dissolves into a green disc with a white checkmark. As it arrives
-  the badge springs out past its size and settles, the dots are thrown
-  outward across the sheet, and a green wave leaves the ring and runs into
+  result itself: the pending texts and "Open wallet" are sucked into the icon,
+  their ends ahead of their middle so that they bend round it as they go, a
+  multitude of small dots gathers into a halo round it, and
+  the icon moves to the middle of the sheet, winding down on the way: it
+  makes one turn clockwise while it shrinks to a small disc, its waiting ring
+  fades, its shape rounds off into a circle, and the picture turns green. As
+  it arrives the disc bursts out past its size and settles, a white checkmark
+  is drawn on it, the dots are thrown outward across the sheet, and a green
+  wave leaves the badge and runs into
   the sheet's edges instead of passing through them: it flattens against each
   edge in turn, the nearest first, and dies there: nothing comes back off the
   edge. The edge flashes where it is hit and a wide glow runs along it from
@@ -193,10 +202,11 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   deepest along the bottom, higher up one side than the other, with a wavy
   inner edge that sinks back as it fades, and its green is not one colour: a
   light yellow-green on the edge itself, a deeper green inwards, drifting
-  slowly along the outline. It is gone 1.3 seconds after the success. The
-  title comes out from under the badge after
-  the wave, and the haptic fires as the wave leaves. The dots are white on a
-  dark sheet and deep green on a light one. A wallet the list does not know
+  slowly along the outline. It fades slowly, and some of it is still on the
+  sheet when the sheet dismisses itself, and so are the last of the dots.
+  The title comes out from under the badge after the wave, and the haptic
+  fires as the wave leaves. The dots are white on a dark sheet and deep
+  green on a light one. A wallet the list does not know
   has its spinner turn into the badge the same way. With Reduce Motion on
   nothing travels, nothing is squeezed and there are no dots and no wave: the
   badge fades in at its place and the title changes.
