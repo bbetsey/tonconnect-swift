@@ -243,6 +243,14 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   is remembered the same way, since a failed delivery does not prove that the
   bridge never received the message. Until then, a reply without an `id`
   resolves nothing.
+- Retry on the picker's wallet screen while the first attempt was still
+  waiting showed "Connection failed" next to a live attempt and hid
+  Show QR Code. A new `connect` or `connectWithQR` call ends the pending one
+  with `CancellationError`. That attempt used to reset `state` to
+  `.disconnected` and clear `connectLink`, and the reset now belongs to the
+  latest attempt only. `state` stays `.connecting` with the new attempt's
+  link. The picker cancels its previous attempt on Retry and when it opens
+  the universal QR, and a cancelled attempt no longer shows a failure.
 
 ## 1.0.1 — 2026-09-15
 

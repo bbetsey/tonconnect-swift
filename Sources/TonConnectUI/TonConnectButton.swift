@@ -14,6 +14,13 @@ public struct TonConnectButton: View {
     @State private var isPickerPresented = false
     private let pickerPreferences: WalletPickerPreferences
 
+    /// A button whose wallet picker shows the standard home screen.
+    ///
+    /// - Parameter tonConnect: the facade this button drives.
+    public init(_ tonConnect: TonConnect) {
+        self.init(tonConnect, pickerPreferences: WalletPickerPreferences())
+    }
+
     /// - Parameters:
     ///   - tonConnect: the facade this button drives. Passing it here
     ///     rather than reading it from the environment turns a forgotten

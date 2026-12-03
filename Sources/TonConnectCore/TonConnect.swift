@@ -19,6 +19,8 @@ public final class TonConnect: ObservableObject {
     /// The connected wallet's app name (DeviceInfo.appName from the reply) — for the UI.
     @Published public private(set) var connectedWalletName: String? = nil
     private var lastOperation: (@Sendable () async -> Void)? = nil
+    /// Numbers connect attempts; only the latest one writes the outcome.
+    private var connectAttempt = 0
     private let operationResultsSubject = PassthroughSubject<OperationResult, Never>()
 
     /// The outcome of every send and sign attempt that finishes — the app's own
@@ -108,7 +110,9 @@ public final class TonConnect: ObservableObject {
     /// Connects to one chosen wallet: opens it with a connect link and waits for
     /// the reply over the bridge. Throws if the wallet refuses, the attempt is
     /// cancelled or `timeout` passes; on success `state` becomes `.connected`
-    /// and `account` is filled.
+    /// and `account` is filled. A newer `connect` or `connectWithQR` call ends
+    /// a pending one with `CancellationError` and leaves `state` and
+    /// `connectLink` to the newer call.
     ///
     /// - Parameters:
     ///   - source: the wallet to open — its universal link and bridge URL.
@@ -118,18 +122,24 @@ public final class TonConnect: ObservableObject {
     ///     default, waits as long as it takes. See ``sendTransaction(_:timeout:)``.
     public func connect(source: WalletConnectionSource, items: [ConnectItem],
                         timeout: Duration? = nil) async throws {
+        connectAttempt += 1
+        let attempt = connectAttempt
         connectLink = nil
         state = .connecting
         do {
             let event = try await Self.withTimeout(timeout) { [engine] in
                 try await engine.connect(source: source, items: items)
             }
+            // A superseded attempt leaves the newer attempt's state alone.
+            guard attempt == connectAttempt else { return }
             state = Self.stateFromConnectEvent(event) ?? .disconnected
             connectedWalletName = Self.walletName(from: event) ?? connectedWalletName
             connectLink = nil
         } catch {
-            state = .disconnected
-            connectLink = nil
+            if attempt == connectAttempt {
+                state = .disconnected
+                connectLink = nil
+            }
             throw error
         }
     }
@@ -145,18 +155,24 @@ public final class TonConnect: ObservableObject {
     ///     waits as long as it takes. See ``sendTransaction(_:timeout:)``.
     public func connectWithQR(bridgeURLs: [String], items: [ConnectItem],
                               timeout: Duration? = nil) async throws {
+        connectAttempt += 1
+        let attempt = connectAttempt
         connectLink = nil
         state = .connecting
         do {
             let event = try await Self.withTimeout(timeout) { [engine] in
                 try await engine.connectUniversal(bridgeURLs: bridgeURLs, items: items)
             }
+            // A superseded attempt leaves the newer attempt's state alone.
+            guard attempt == connectAttempt else { return }
             state = Self.stateFromConnectEvent(event) ?? .disconnected
             connectedWalletName = Self.walletName(from: event) ?? connectedWalletName
             connectLink = nil
         } catch {
-            state = .disconnected
-            connectLink = nil
+            if attempt == connectAttempt {
+                state = .disconnected
+                connectLink = nil
+            }
             throw error
         }
     }
