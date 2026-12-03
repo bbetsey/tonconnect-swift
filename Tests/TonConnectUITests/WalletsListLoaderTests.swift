@@ -37,17 +37,27 @@ struct WalletsListLoaderTests {
     @Test func testLoadPrefersDiskCacheOverSnapshot() throws {
         let dir = try makeTempDirectory()
         try Data(WalletsListFixtures.threeWallets.utf8)
-            .write(to: dir.appendingPathComponent("tonconnect-wallets-v2.json"))
+            .write(to: dir.appendingPathComponent("tonconnect-wallets-registry.json"))
         let loader = WalletsListLoader(cacheDirectory: dir)
         loader.load()
         #expect(loader.wallets.count == 1) // the fixture: exactly 1 applicable
         #expect(loader.wallets.first?.appName == "tonkeeper")
     }
 
+    @Test func testLoadIgnoresAndRemovesTheCacheFileOfEarlierVersions() throws {
+        let dir = try makeTempDirectory()
+        let retired = dir.appendingPathComponent("tonconnect-wallets-v2.json")
+        try Data(WalletsListFixtures.threeWallets.utf8).write(to: retired)
+        let loader = WalletsListLoader(cacheDirectory: dir)
+        loader.load()
+        #expect(loader.wallets.count >= 30) // the snapshot, not the one-wallet fixture
+        #expect(!FileManager.default.fileExists(atPath: retired.path))
+    }
+
     @Test func testLoadWithCorruptedCacheFallsBackToSnapshot() throws {
         let dir = try makeTempDirectory()
         try Data("not json at all".utf8)
-            .write(to: dir.appendingPathComponent("tonconnect-wallets-v2.json"))
+            .write(to: dir.appendingPathComponent("tonconnect-wallets-registry.json"))
         let loader = WalletsListLoader(cacheDirectory: dir)
         loader.load()
         #expect(!loader.wallets.isEmpty) // a corrupt cache → the snapshot saved us (V5)

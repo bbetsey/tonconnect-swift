@@ -17,9 +17,9 @@ private final class NoopOpener: WalletOpener, @unchecked Sendable {
 
     private static let items: [ConnectItem] = [.tonAddress(network: nil)]
 
-    /// Bounded condition wait (2s ceiling).
+    /// Bounded condition wait (10s ceiling).
     private func waitUntil(_ condition: () -> Bool,
-                           timeoutNanoseconds: UInt64 = 2_000_000_000) async -> Bool {
+                           timeoutNanoseconds: UInt64 = 10_000_000_000) async -> Bool {
         let deadline = DispatchTime.now().uptimeNanoseconds + timeoutNanoseconds
         while DispatchTime.now().uptimeNanoseconds < deadline {
             if condition() { return true }

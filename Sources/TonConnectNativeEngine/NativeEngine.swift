@@ -444,7 +444,6 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
         }
         lastWalletEventId = id
         lock.unlock()
-        let store = store
         persist("update last wallet event id") { try await $0.updateLastWalletEventId(id) }
         return true
     }
@@ -530,7 +529,6 @@ public final class NativeEngine: TonConnectEngine, @unchecked Sendable {
     private func handleWalletDisconnect(eventId: Int?) {
         guard let eventId, acceptWalletEventId(eventId) else { return }
         eventContinuation.yield(.disconnected)
-        let store = store
         persist("clear the session") { try await $0.clear() } // only the native engine's key
         lock.lock()
         let g = gateway
