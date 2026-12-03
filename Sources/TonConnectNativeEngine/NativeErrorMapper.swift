@@ -1,18 +1,15 @@
 import Foundation
 import TonConnectCore
 
-/// Translates errors at the NativeEngine boundary into the three TonConnectError
-/// families. Rules (modeled on JSCoreEngine's EngineErrorMapper, but
-/// WITHOUT the JS specifics):
+/// Translates errors at the NativeEngine boundary into TonConnectError:
+///  - a TonConnectError → unchanged
 ///  - a crypto failure (SessionCryptoError) → .internalError
-///  - a transport/URLSession error (network, timeout) → .network
+///  - a URLError (network, timeout) → .network
 ///  - everything else (DecodingError, corrupt JSON) → .internalError
-/// Never lets SessionCryptoError/URLError/DecodingError/a raw string escape.
+/// Never lets SessionCryptoError/URLError/DecodingError escape.
 ///
-/// A wallet rejection is SIMPLER here than in the JS counterpart: there it is
-/// regex-sniffing of the exception text, here WalletResponse.error already
-/// carries a typed RPCErrorCode — the engine maps by code via
-/// walletDeclined(code:message:), no string parsing.
+/// A wallet rejection is not parsed from text: WalletResponse.error carries a
+/// typed RPCErrorCode, mapped via walletDeclined(code:message:).
 enum NativeErrorMapper {
     static func map(_ error: Error) -> TonConnectError {
         if let tonConnectError = error as? TonConnectError { return tonConnectError } // already typed
@@ -23,12 +20,9 @@ enum NativeErrorMapper {
         return .internalError(message: describe(error))
     }
 
-    /// The message without the NSError dump. `String(describing:)` on a URLError
-    /// prints its userInfo, and that carries the failing URL — for a bridge POST
-    /// that is the session's client_id, the wallet's key, the bridge host — into
-    /// whatever the host app does with an error's text: its UI, its analytics.
-    /// The code and the localized description say what went wrong; the rest is
-    /// the engine's business.
+    /// The error's code and localized description, without the NSError dump:
+    /// a URLError's userInfo carries the failing URL, which for a bridge POST
+    /// holds the session's client_id, the wallet's key and the bridge host.
     static func describe(_ error: Error) -> String {
         if let urlError = error as? URLError {
             return "URLError \(urlError.code.rawValue): \(urlError.localizedDescription)"

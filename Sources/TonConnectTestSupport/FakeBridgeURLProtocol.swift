@@ -1,11 +1,9 @@
 import Foundation
 
-/// A reusable TON Connect bridge fake via URLProtocol (automated tier).
-/// v3: state is stored PER-CLASS (ObjectIdentifier) — each test suite
-/// declares its own subclass (`private final class MyFake: FakeBridgeURLProtocol {}`)
-/// and gets an isolated scenario: parallel Swift Testing suites no longer race
-/// over shared statics (lesson learned: one suite's keepEventsStreamOpen used to
-/// hang a neighbor's continuation).
+/// A reusable TON Connect bridge fake via URLProtocol. State is kept per class
+/// (ObjectIdentifier): each test suite declares its own subclass
+/// (`private final class MyFake: FakeBridgeURLProtocol {}`) and gets an isolated
+/// scenario, so parallel suites do not share state.
 open class FakeBridgeURLProtocol: URLProtocol {
     /// What the fake bridge should do: how POST /message answers and which SSE
     /// frames GET /events plays back.
@@ -75,8 +73,8 @@ open class FakeBridgeURLProtocol: URLProtocol {
         }
     }
     
-    /// The number of live /events streams of this subclass — observability of the
-    /// losing gateways being closed in the race tests.
+    /// The number of live /events streams of this subclass (e.g. to see that
+    /// losing gateways were closed).
     public static var liveEventStreamCount: Int {
         withState(of: self) { $0.liveEventStreams.count }
     }
@@ -128,8 +126,8 @@ open class FakeBridgeURLProtocol: URLProtocol {
         Self.withState(of: cls) { $0.liveEventStreams.removeAll { $0 === self } }
     }
 
-    /// URLSession converts httpBody into httpBodyStream inside URLProtocol —
-    /// httpBody is always nil here, so read the stream.
+    /// URLSession hands httpBody to a URLProtocol as httpBodyStream, so the
+    /// stream is read when httpBody is nil.
     private static func readBody(from request: URLRequest) -> String {
         if let body = request.httpBody { return String(decoding: body, as: UTF8.self) }
         guard let stream = request.httpBodyStream else { return "" }

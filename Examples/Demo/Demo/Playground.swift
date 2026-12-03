@@ -5,8 +5,7 @@ import TonConnectUI
 /// Options for the package's UI, and — in debug builds — the operation sheet's
 /// outcomes on demand, without a wallet.
 struct Playground: View {
-    // The picker's option, remembered across launches so a look can be
-    // compared after a rebuild.
+    // The picker's option, remembered across launches.
     @AppStorage("pickerIsCompact") private var pickerIsCompact = false
 
     var body: some View {

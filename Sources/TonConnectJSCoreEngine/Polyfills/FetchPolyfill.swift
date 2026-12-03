@@ -3,14 +3,15 @@ import JavaScriptCore
 import TonConnectTransport
 
 /// globalThis.fetch on top of NativeFetch, to the SDK's surface:
-/// fetch(url, {method, body, signal}) → Promise<{ok, status}>.
+/// fetch(url, {body, signal}) → Promise<{ok, status}>. Every request is a POST;
+/// `method` is ignored.
 /// The URLSession completion arrives on an arbitrary thread → hop onto the JS
 /// queue via bridge.enqueue BEFORE touching any JSValue.
 /// The signal wiring lives in the JS shim: abort → handle.cancel() →
 /// NativeFetchTask.cancel() — the foundation of Task cancellation across the
 /// JavaScript boundary.
 public final class FetchPolyfill: JSPolyfill {
-    // weak: otherwise a cycle bridge→context→block→polyfill→bridge (would break DeinitLeakTests).
+    // weak: otherwise a cycle bridge→context→block→polyfill→bridge.
     private weak var bridge: JSCoreBridge?
     private let nativeFetch: NativeFetch
 
@@ -43,13 +44,10 @@ public final class FetchPolyfill: JSPolyfill {
             let resolve = resolveFn!
             let reject = rejectFn!
 
-            // resolve/reject are captured STRONGLY: a JS promise does not hold its
-            // own resolve functions — while the network call is in flight, this
-            // closure is their only root. JSManagedValue(owner: context) was
-            // effectively a weak reference: GC ate the functions under pressure, the
-            // promise hung forever and dropped the continuation in awaitPromise
-            // (proven by ManagedValueLifetimeTests).
-            // The context is retained only until completion — URLSession always calls it.
+            // resolve/reject are captured strongly: a JS promise does not hold its
+            // own resolve functions, so while the network call is in flight this
+            // closure is their only root. The context is retained only until
+            // completion — URLSession always calls it.
             let task = self.nativeFetch.post(url: url, body: Data(body.utf8)) { result in
                 // A URLSession thread! Hop onto the JS queue before touching JSValue.
                 bridge.enqueue {

@@ -9,7 +9,7 @@ import os
 ///
 /// The bridge never hangs silently — every reject is carried through as an error —
 /// but it does not impose a waiting policy either: that belongs to the engine above
-/// it. Leak checking lives in DeinitLeakTests.
+/// it.
 public final class JSCoreBridge {
 
     internal let context: JSContext
@@ -35,9 +35,8 @@ public final class JSCoreBridge {
         self.context = ctx
 
         queue.sync {
-            // [weak self] — otherwise the context would hold the bridge, the
-            // bridge holds the context, and the deinit tests would
-            // never observe deallocation.
+            // [weak self] — otherwise the context would hold the bridge and the
+            // bridge the context, and neither would be deallocated.
             ctx.exceptionHandler = { [weak self] _, exception in
                 self?.recordException(exception)
             }

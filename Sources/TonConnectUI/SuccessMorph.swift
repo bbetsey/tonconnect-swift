@@ -1,24 +1,14 @@
 import SwiftUI
 
 /// The timings of a success on the operation sheet, counted from the moment
-/// the operation succeeds. The pending screen does not give way to another
-/// one: its wallet icon gathers the screen into itself and becomes the result.
+/// the operation succeeds. The pending screen's wallet icon becomes the result:
+/// the pending texts are drawn into it, it travels to the badge's place while
+/// it rounds into a green disc with a checkmark, then the badge swells and
+/// settles as the wave (``SuccessWave``) and the dots (``SuccessDots``) leave
+/// it, and the title comes out from under it.
 ///
-/// 1. Inhale: the pending texts and "Open wallet" are drawn into the icon as
-///    they fade, a multitude of dots gathers into a halo round it
-///    (``SuccessDots``), the icon travels to where the result's badge stands
-///    and is squeezed on the way, the lit part of its ring closes into a
-///    whole ring and turns green.
-/// 2. Morph, during the travel: the icon's shape rounds off into a circle,
-///    the picture dissolves into a green fill and a white checkmark strokes
-///    in on it.
-/// 3. Exhale: as the icon arrives the badge springs out past its size and
-///    settles, the dots are thrown outward, and the wave (``SuccessWave``)
-///    leaves its ring as the recoil of that push; the haptic fires with it.
-/// 4. The result's title comes out from under the badge, after the wave.
-///
-/// With Reduce Motion nothing travels, nothing is squeezed and there is no
-/// wave: the badge fades in where it stands and the title changes.
+/// With Reduce Motion nothing travels and there is no wave: the badge fades
+/// in where it stands and the title changes.
 enum SuccessMorph {
     /// The icon's travel, and the closing of its ring.
     static let gatherDuration: TimeInterval = 0.3
@@ -81,8 +71,7 @@ enum SuccessMorph {
     /// The moment the badge has settled, give or take the spring's tail.
     static var exhaleEnd: TimeInterval { waveDelay + exhaleRiseDuration + exhaleSettleResponse }
 
-    /// The inhale slows towards its end, as a breath does before it is let go;
-    /// the exhale that follows is abrupt.
+    /// The inhale slows towards its end; the exhale that follows is abrupt.
     static var inhale: Animation { .timingCurve(0.16, 1, 0.3, 1, duration: gatherDuration) }
     static var exhaleRise: Animation { .easeOut(duration: exhaleRiseDuration) }
     static var exhaleSettle: Animation {
@@ -98,9 +87,9 @@ enum SuccessMorph {
     }
 
     /// The pending title and subtitle: on a success they are drawn up towards
-    /// the icon as they fade, and on a retry they come back plainly. With
+    /// the icon as they fade, and on a retry they come back out of it. With
     /// Reduce Motion they are gone at once, so nothing of the old screen is
-    /// seen out of place while the result fades in.
+    /// seen out of place while the result fades in; on a retry they fade back in.
     static func pendingTexts(reduceMotion: Bool) -> AnyTransition {
         pulledIn(by: pendingTextPullOffset, reduceMotion: reduceMotion)
     }
@@ -118,7 +107,7 @@ enum SuccessMorph {
         let moved = geometry.animation(.timingCurve(0.16, 1, 0.3, 1, duration: pendingTextFadeDuration))
         let faded = AnyTransition.opacity.animation(.easeIn(duration: pendingTextFadeDuration))
         // And back, on a retry: they come out of the icon the way they went
-        // in, appearing early and arriving with the icon.
+        // in, with the icon's travel, fading in after `returnDelay`.
         let returned = geometry.animation(TimingCurve.standard.animation(duration: gatherDuration))
         let shown = AnyTransition.opacity.animation(
             .easeOut(duration: pendingTextFadeDuration).delay(returnDelay))

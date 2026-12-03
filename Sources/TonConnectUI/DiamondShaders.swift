@@ -1,19 +1,9 @@
-/// The 3D diamond's shaders in the Metal Shading Language: upstream's GLSL
-/// (`components/diamond/shaders`, @tonconnect/ui 6.0.0, Apache-2.0) carried
-/// over function by function, with the same names and numbers.
+/// The 3D diamond's shaders in the Metal Shading Language, ported function by
+/// function from @tonconnect/ui's GLSL (Apache-2.0) with the same names and
+/// numbers. Only palette 0 is included.
 ///
 /// They are kept as source and compiled when the first diamond is shown,
 /// because a package built by `swift build` does not compile `.metal` files.
-///
-/// What differs from the GLSL:
-/// - the optical planes and the sparkle anchors are read from the end of the
-///   uniforms rather than from uniforms of their own;
-/// - clip-space depth is 0...1 already, so the vertex functions do not remap it;
-/// - only what upstream's palette 0 reaches is here. Left out: the other two
-///   palettes (`materialPalette`, `coolInnerGlow`, the reference flashes), the
-///   `whiten` glass, and the internal bounces and the opposite-face ray, which
-///   upstream's `diamondSurface` computes nothing from (`optical` and `rear`
-///   are constant zero there).
 enum DiamondShaders {
     static let diamondVertexFunction = "diamondVertex"
     static let diamondFragmentFunction = "diamondFragment"

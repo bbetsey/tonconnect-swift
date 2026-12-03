@@ -4,11 +4,9 @@ import TonConnectCore
 import UIKit
 #endif
 
-/// The wallet-connect button — "one line = a working flow".
-/// The facade is passed EXPLICITLY in init — a forgotten .environmentObject
-/// would be a runtime crash for the consumer, while a missing parameter is a
-/// compile error. The shape is constant across all states (@tonconnect/ui parity):
-/// one capsule, only the content changes — glyph+CTA / spinner / glyph+address with a menu.
+/// A button that connects a wallet: "Connect Wallet", a spinner with
+/// "Connecting…" while restoring or connecting, then the shortened address
+/// with a menu to copy it or disconnect. One capsule in every state.
 public struct TonConnectButton: View {
     @ObservedObject private var tonConnect: TonConnect
     @State private var isPickerPresented = false
@@ -95,7 +93,8 @@ public struct TonConnectButton: View {
             .frame(height: 16)
     }
 
-    /// Middle truncation: "UQAb…3xYz". Falls back to the raw prefix — no crashing.
+    /// Middle truncation: "UQAb…3xYz"; the first 6 characters of the raw
+    /// address if it cannot be converted.
     private func displayAddress(_ account: Account) -> String {
         guard let friendly = account.userFriendlyAddress() else {
             return String(account.address.prefix(6))

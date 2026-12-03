@@ -20,7 +20,7 @@ public final class LifecyclePolyfill {
         bridge.perform { ctx in _ = ctx.evaluateScript("globalThis.__tcUnpause && globalThis.__tcUnpause()") }
     }
 
-    /// The "simulate wake" test hook — ForegroundReconnectTests
-    /// triggers a reconnect without a real background/foreground. Exactly the same path as unpause().
+    /// Test hook: triggers a reconnect without a real background/foreground.
+    /// The same path as unpause().
     public func simulateWake() { unpause() }
 }

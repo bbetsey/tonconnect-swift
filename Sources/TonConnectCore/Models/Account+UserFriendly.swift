@@ -23,8 +23,8 @@ extension Account {
             .replacingOccurrences(of: "/", with: "_")
     }
 
-    /// CRC16-CCITT/XMODEM (poly 0x1021, init 0x0000) — the TON address checksum,
-    /// NOT cryptography (no secrets/keys involved).
+    /// CRC16-CCITT/XMODEM (poly 0x1021, init 0x0000): the TON address checksum,
+    /// not cryptography.
     private static func crc16XModem(_ data: Data) -> UInt16 {
         var crc: UInt16 = 0
         for byte in data {

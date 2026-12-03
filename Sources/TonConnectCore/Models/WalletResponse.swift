@@ -15,7 +15,7 @@ extension WalletResponse: Codable {
 
     private struct ErrorBody: Codable {
         let code: RPCErrorCode
-        // Wire tolerance (style): some wallets send an error without a message.
+        // Wire tolerance: some wallets send an error without a message.
         let message: String?
     }
 
@@ -29,18 +29,16 @@ extension WalletResponse: Codable {
             // sendTransaction: result is a string (boc).
             self = .success(result: string, id: id)
         } else {
-            // signData (and future methods): result is a JSON OBJECT (live Tonkeeper:
-            // {"signature","address","timestamp","payload"}).
-            // Preserved as raw JSON text — the consumer parses it per method.
-            // Key order is not preserved on reassembly (JSONFragment), which is
-            // acceptable: signatures verify over fields, not over frame bytes.
+            // signData (and other methods): result is a JSON object, e.g.
+            // {"signature","address","timestamp","payload"}. Kept as compact
+            // JSON text with sorted keys (JSONFragment); the consumer parses it
+            // per method. Signatures verify over fields, not frame bytes.
             let fragment = try container.decode(JSONFragment.self, forKey: .result)
             self = .success(result: fragment.rawJSON, id: id)
         }
     }
 
-    /// id is a string per spec, but the wire type varies across wallets (same
-    /// tolerance as TonProof.timestamp): a number is accepted and stringified.
+    /// id is a string per spec; an integer is also accepted and stringified.
     private static func decodeFlexibleID(_ container: KeyedDecodingContainer<CodingKeys>) throws -> String {
         if let string = try? container.decode(String.self, forKey: .id) { return string }
         return String(try container.decode(Int64.self, forKey: .id))
@@ -61,7 +59,7 @@ extension WalletResponse: Codable {
 
 /// A minimal container for an arbitrary JSON value: decodes anything and
 /// reconstructs compact JSON text. Used for WalletResponse result objects;
-/// object keys come out in lexicographic order on reassembly (determinism for tests).
+/// object keys come out in lexicographic order.
 enum JSONFragment: Decodable {
     case string(String)
     case integer(Int64)

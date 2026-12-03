@@ -2,21 +2,19 @@ import Foundation
 import TonConnectCore // Feature, WalletConnectionSource
 
 /// An entry of the official wallets-v2.json wallet registry.
-/// Schema verified 2026-07-15 by fetching the file directly: the field is named
-/// simply image, no _url suffix.
 public struct WalletsListEntry: Codable, Equatable, Sendable, Identifiable {
     public var id: String { appName }
     public let appName: String
     public let name: String
-    public let image: URL // the key is "image", not a _url-suffixed variant
+    public let image: URL
     public let aboutURL: URL?
     public let universalURL: URL
     public let deepLink: String?
     public let bridge: [BridgeEntry]
     public let platforms: [String]
-    public let features: [Feature]? // Core's Feature reused (the shape matches)
+    public let features: [Feature]?
     /// The 1-based place the registry asks for this wallet in the picker
-    /// (SDK parity: `rank` as `wallets-list-manager.ts` reads it). Only a positive integer is kept;
+    /// (as @tonconnect/sdk reads `rank`). Only a positive integer is kept;
     /// zero, a negative or fractional number, a string, `null` or an absent key
     /// all decode as `nil` without dropping the entry. Apply it with
     /// ``orderedByRank(_:)``.
@@ -31,7 +29,7 @@ public struct WalletsListEntry: Codable, Equatable, Sendable, Identifiable {
     }
 
     /// One bridge a wallet offers. A wallet may list several: an `sse` entry
-    /// carries a `url` we can talk to, a `js` entry only a browser-extension key.
+    /// carries a bridge `url`, a `js` entry only a browser-extension key.
     public struct BridgeEntry: Codable, Equatable, Sendable {
         public let type: String // "sse" | "js"
         public let url: String? // "sse" only
@@ -40,13 +38,13 @@ public struct WalletsListEntry: Codable, Equatable, Sendable, Identifiable {
 }
 
 extension WalletsListEntry {
-    /// Bridge is an array of heterogeneous entries; we need an sse one with a non-empty url.
+    /// The first `sse` bridge that has a url.
     public var sseBridge: BridgeEntry? { bridge.first { $0.type == "sse" && $0.url != nil } }
 
-    /// Applicable on iOS = declares the ios platform AND has an sse bridge.
+    /// Applicable on iOS: declares the `ios` platform and has an SSE bridge.
     public var isApplicableOnIOS: Bool { platforms.contains("ios") && sseBridge != nil }
 
-    /// The connect() pairing — no repackaging, straight to the Core type.
+    /// The connection source for `connect()`; `nil` without an SSE bridge.
     public func makeConnectionSource() -> WalletConnectionSource? {
         guard let bridgeURL = sseBridge?.url else { return nil }
         return WalletConnectionSource(universalLink: universalURL.absoluteString, bridgeUrl: bridgeURL)
@@ -54,9 +52,8 @@ extension WalletsListEntry {
 
     /// The SSE bridges of the given wallets, each once, in first-seen order —
     /// the list a "second device" QR connect subscribes to. Several wallets share
-    /// a bridge (the 2026-11-28 registry has 32 iOS-applicable wallets on 25 bridges), and the engine keeps
-    /// one subscription per bridge, so duplicates would only double the traffic.
-    /// A wallet without an SSE bridge contributes nothing.
+    /// a bridge and the engine keeps one subscription per bridge, so duplicates
+    /// are dropped. A wallet without an SSE bridge contributes nothing.
     public static func sseBridgeURLs(of wallets: [WalletsListEntry]) -> [String] {
         var seen = Set<String>()
         return wallets.compactMap { $0.sseBridge?.url }.filter { seen.insert($0).inserted }
@@ -64,10 +61,9 @@ extension WalletsListEntry {
 }
 
 extension WalletsListEntry {
-    /// Lenient list decoding: a broken entry is skipped instead of failing the
-    /// whole array. The real wallets-v2.json contains browser-extension entries
-    /// WITHOUT a universal_url (6 in the 2026-11-28 snapshot) — a strict
-    /// decode([WalletsListEntry].self) would fail entirely.
+    /// Lenient list decoding: an entry that fails to decode (e.g. a
+    /// browser-extension entry without `universal_url`) is skipped instead of
+    /// failing the whole array.
     public static func decodeList(from data: Data) throws -> [WalletsListEntry] {
         try JSONDecoder().decode([FailableEntry].self, from: data).compactMap(\.entry)
     }
@@ -79,10 +75,8 @@ extension WalletsListEntry {
 }
 
 extension WalletsListEntry {
-    /// Decodes an entry the way the registry is read upstream
-    /// (`wallets-list-manager.ts`): the required fields fail as before (a missing
-    /// `universal_url` still drops the entry from ``decodeList(from:)``), while a
-    /// `rank` the picker cannot use only becomes `nil`.
+    /// Decodes an entry: required fields throw (so ``decodeList(from:)`` skips
+    /// the entry); a `rank` the picker cannot use becomes `nil`.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         appName = try container.decode(String.self, forKey: .appName)
@@ -111,9 +105,8 @@ extension WalletsListEntry {
 
 extension WalletsListEntry {
     /// Orders wallets by their registry ``rank``, the 1-based place each asks
-    /// for in the list (SDK parity: `orderWalletsByRank` in
-    /// `packages/ui/src/app/utils/wallets.ts`, without the pinned prefix this
-    /// package has no use for). A wallet whose place is taken gets the next free
+    /// for in the list (as @tonconnect/ui's `orderWalletsByRank`, without its
+    /// pinned prefix). A wallet whose place is taken gets the next free
     /// one, so wallets sharing a rank follow each other in their incoming order,
     /// and wallets without a rank fill the free places in theirs. A rank beyond
     /// the list's length puts the wallet after every unranked one. Without
@@ -145,7 +138,7 @@ extension WalletsListEntry {
     }
 
     /// Puts the wallets that share a ``rank`` in a random order among the places
-    /// they hold, leaving every other wallet where it is (SDK parity:
+    /// they hold, leaving every other wallet where it is (as @tonconnect/ui's
     /// `shuffleRankTies`). Each group of ties is shuffled fairly
     /// (Fisher–Yates), groups in the order their rank first appears.
     /// - Parameters:
@@ -154,7 +147,7 @@ extension WalletsListEntry {
     ///     repeatable result.
     public static func shufflingRankTies(_ wallets: [WalletsListEntry],
                                          using generator: inout some RandomNumberGenerator) -> [WalletsListEntry] {
-        var ranks: [Int] = [] // first-appearance order, like the upstream Map
+        var ranks: [Int] = [] // in first-appearance order
         var placesByRank: [Int: [Int]] = [:]
         for (place, wallet) in wallets.enumerated() {
             guard let rank = wallet.rank else { continue }
@@ -180,7 +173,7 @@ extension WalletsListEntry {
     }
 
     /// ``name`` without a trailing parenthesised note, for a tile that fits one
-    /// line (SDK parity: `stripWalletNameNote`): "Walt (ex. Wallet)" becomes
+    /// line (as @tonconnect/ui's `stripWalletNameNote`): "Walt (ex. Wallet)" becomes
     /// "Walt". A name with no such note, or one that is only a note, is
     /// returned unchanged.
     public var displayName: String {
@@ -196,13 +189,10 @@ extension WalletsListEntry: Hashable {
 }
 
 extension WalletsListEntry {
-    /// The link that brings an ALREADY connected wallet to the front so the user
-    /// can confirm a pending request (SDK parity: url-strategy-helpers.ts,
-    /// redirectToTelegram / redirectToWallet). There is no connect payload here —
-    /// only the return strategy — but a Telegram wallet still needs the Mini App
-    /// transport: a direct `/start` link plus `startapp`. A plain `ret=` query is
-    /// dropped by Telegram and the wallet opens on its default screen instead of
-    /// the request (the same root cause as bug 8 on connect).
+    /// The link that brings an already connected wallet to the front to confirm
+    /// a pending request: the universal link with the return strategy; for a
+    /// Telegram wallet, the direct `/start` link with the strategy inside
+    /// `startapp`, since Telegram ignores a plain `ret=` query.
     public func wakeLink(returnStrategy: ReturnStrategy) -> URL {
         var link = universalURL
         if WalletLink.isTelegram(link),
@@ -213,12 +203,9 @@ extension WalletsListEntry {
         return WalletLink.appendingReturnStrategy(returnStrategy.queryValue, to: link)
     }
 
-    /// Finds the registry entry for the name the wallet reported in its
-    /// `DeviceInfo.appName`. The two sides spell the same wallet differently —
-    /// the registry has `app_name: "telegram-wallet"` and `name: "Walt (ex. Wallet)"`,
-    /// and a wallet may answer "Telegram Wallet" — so the comparison drops case and
-    /// every separator instead of demanding equality. No match means no wake link,
-    /// and the user is left tapping into the wallet by hand.
+    /// Finds the registry entry for a wallet's reported `DeviceInfo.appName`,
+    /// comparing `app_name` and `name` case-insensitively with separators
+    /// removed. `nil` when nothing matches.
     public static func matching(walletName: String,
                                 in wallets: [WalletsListEntry]) -> WalletsListEntry? {
         let needle = normalizedName(walletName)

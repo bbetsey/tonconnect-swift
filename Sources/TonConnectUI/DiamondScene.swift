@@ -1,8 +1,7 @@
 import Foundation
 
-/// The 3D diamond's model data: upstream's nine files of little-endian 32-bit
-/// floats (`assets/diamond`, read with the layout `scene.ts` expects), which
-/// ship unchanged in `Resources/Diamond`.
+/// The 3D diamond's model data: nine files of little-endian 32-bit floats
+/// from @tonconnect/ui, shipped unchanged in `Resources/Diamond`.
 struct DiamondModel {
     /// Triangles of the cut: position, normal and surface, four floats each.
     var vertices: [Float]
@@ -19,7 +18,7 @@ struct DiamondModel {
     /// How wide the cut looks as it turns, 0...45° in half-degree steps.
     var widths: [Float]
     var facetProjection: [Float]
-    /// The tilt of the view, the camera distance and the depth scale.
+    /// The tilt of the view, the camera distance and the camera scale.
     var camera: [Float]
 
     static let fileNames = ["vertices", "main", "small", "frames", "planes",
@@ -49,7 +48,7 @@ struct DiamondModel {
         return try DiamondModel(files: files)
     }
 
-    /// Checks the sizes `scene.ts` checks, and that the meshes hold whole vertices.
+    /// Checks the expected sizes, and that the meshes hold whole vertices.
     init(files: [String: [Float]]) throws {
         func file(_ name: String) throws -> [Float] {
             guard let values = files[name] else { throw LoadingError.missingFile(name) }
@@ -90,11 +89,10 @@ struct DiamondModel {
     }
 }
 
-/// What a frame of the 3D diamond is drawn with: upstream
-/// `components/diamond/scene.ts` without its WebGL calls. Angles are in
-/// radians, times in seconds of the scene clock.
+/// What a frame of the 3D diamond is drawn with, after @tonconnect/ui's
+/// scene. Angles are in radians, times in seconds of the scene clock.
 struct DiamondScene {
-    // MARK: - upstream's constants
+    // MARK: - constants
 
     static let frameSize = 42
     static let framesPerSecond = 240.0
@@ -184,9 +182,7 @@ struct DiamondScene {
                                          cameraScale: camera[2], faceOnWidth: widths[0])
         horizontalScale = projection[0]
 
-        // Uniforms fixed by the model and the palette are set once. The palette
-        // is the one the Android app passes for the large diamond, which keeps
-        // the model's colours: `appearance` stays zero.
+        // Uniforms fixed by the model are set once; `appearance` stays zero (palette 0).
         var uniforms = [Float](repeating: 0, count: Slot.count)
         for (index, value) in projection.enumerated() {
             uniforms[Slot.projection + index] = Float(value)

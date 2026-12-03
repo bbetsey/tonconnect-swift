@@ -1,10 +1,9 @@
 import Foundation
 import Combine
 
-/// The public TON Connect facade. Engine-agnostic: holds an injected
-/// any TonConnectEngine (swapping the core is a one-line composition-root change).
-/// Calls restore itself on creation (state passes through .restoring).
-/// A single observable enum state. Methods are Task-cancellable; every wallet
+/// The public TON Connect facade over an injected TonConnectEngine.
+/// Exposes a single observable `state`; restores a stored session on creation
+/// unless `autoRestore` is false. Methods are Task-cancellable; every wallet
 /// round trip also takes an optional `timeout:`, nil by default (no deadline).
 @MainActor
 public final class TonConnect: ObservableObject {
@@ -55,15 +54,10 @@ public final class TonConnect: ObservableObject {
     /// Where the wallet should send the user after approving or rejecting a
     /// request. Note that on iOS a wallet is free to ignore this.
     public let returnStrategy: ReturnStrategy
-    /// Whether the UI opens the wallet itself once the bridge accepted a request
-    /// (SDK parity: onRequestSent → redirectAfterRequestSent). Wallets of the
-    /// MyTonWallet family (My Wallet, Gram Wallet) mishandle that wake: a deeplink
-    /// without a connect payload puts them into a "waiting for request"
-    /// placeholder that replaces the real request screen, so the user sees a
-    /// skeleton and eventually "Dapp Not Responding" (observed on a live wallet; the same
-    /// flow completes cleanly when the user switches to the wallet by hand).
-    /// A consumer targeting those wallets can turn this off — the request still
-    /// reaches the bridge and the wallet picks it up on its own terms.
+    /// Whether the UI opens the wallet itself once the bridge has accepted a
+    /// request (SDK parity: onRequestSent). Turn off for wallets that mishandle a
+    /// wake without a payload; the request still reaches the wallet over the
+    /// bridge.
     public let opensWalletAutomatically: Bool
 
     private let engine: any TonConnectEngine
@@ -94,15 +88,15 @@ public final class TonConnect: ObservableObject {
 
     deinit { eventTask?.cancel() }
 
-    /// Restore at startup. Success WITHOUT an event leaves .restoring — the
-    /// account arrives via the engine's .connected event pump; failure → .disconnected.
+    /// Restores a stored session. Sets `.restoring`; the account arrives with the
+    /// engine's `.connected` event; a failure sets `.disconnected`.
     public func restore() async {
         state = .restoring
         do {
             try await engine.restoreConnection()
         } catch {
-            // Race (observed in practice): the .connected event from the pump may land
-            // EARLIER than restore finishes — do not clobber the winning state.
+            // The .connected event may arrive before restore finishes; do not
+            // overwrite it.
             if !state.isConnected { state = .disconnected }
         }
     }
@@ -179,11 +173,12 @@ public final class TonConnect: ObservableObject {
 
     /// Asks the wallet to send a transaction, and waits for the user's answer.
     ///
-    /// A refusal is NOT thrown: it comes back as `WalletResponse.error`, because
+    /// A refusal is not thrown: it comes back as `WalletResponse.error`, because
     /// "the user said no" is an outcome, not a failure. Throwing is reserved for
     /// the request never getting an answer at all. `operation` tracks the whole
     /// round trip for the UI.
-    /// A retry repeats THIS payload verbatim, `validUntil` included. When the
+    ///
+    /// A retry repeats this payload verbatim, `validUntil` included. When the
     /// payload carries an expiry, take the closure overload below instead.
     ///
     /// - Parameters:
@@ -207,12 +202,9 @@ public final class TonConnect: ObservableObject {
     /// Same request, but the payload is built at the moment of sending — including
     /// when ``retryLastOperation()`` sends it again.
     ///
-    /// Reach for this overload whenever the payload holds anything time-dependent,
-    /// `validUntil` above all. A retry can land minutes after the first attempt:
-    /// the user has to notice the failure, and a connection problem is exactly the
-    /// situation where they put the phone down and come back. Replaying a captured
-    /// `validUntil` then sends a transaction the wallet is obliged to reject as
-    /// expired — and the user is told "declined" with no way to guess why.
+    /// Use it whenever the payload is time-dependent (`validUntil`): a retry can
+    /// run minutes later, and a stale `validUntil` makes the wallet reject the
+    /// transaction.
     ///
     /// ```swift
     /// try await tonConnect.sendTransaction {
@@ -284,12 +276,11 @@ public final class TonConnect: ObservableObject {
         }
     }
 
-    /// Toast swipe/tap/auto-hide.
+    /// Clears `operation` (for example when the user dismisses the result).
     public func clearOperation() { operation = nil }
 
-    /// NetworkProblem's "Retry" button repeats the last operation.
-    /// operation is NOT reset: the sheet lives continuously networkProblem → pending,
-    /// without a dismissal blink (sheet dismiss/present across a nil gap).
+    /// Repeats the last send/sign request. `operation` is not reset first; it
+    /// goes straight to `.pending`.
     ///
     /// The repeat runs on its own, after the call it repeats has already returned
     /// or thrown, so its outcome cannot come back from that call. It is published
@@ -301,7 +292,7 @@ public final class TonConnect: ObservableObject {
         Task { await op?() }
     }
     
-    /// Ends the session from our side: tells the wallet, drops the stored session
+    /// Ends the session from the app's side: tells the wallet, drops the stored session
     /// and resets every observable property to the disconnected state.
     ///
     /// The reset happens even when the engine throws — a bridge that could not be
@@ -310,7 +301,7 @@ public final class TonConnect: ObservableObject {
     public func disconnect() async throws {
         defer {
             state = .disconnected
-            operation = nil // the operation dies with the session — no dangling toast
+            operation = nil // the operation ends with the session
             isOperationRequestSent = false
             lastOperation = nil // a retry without a session is meaningless
             connectLink = nil // the QR link is dead without a session too
@@ -323,16 +314,10 @@ public final class TonConnect: ObservableObject {
 
     /// Runs one wallet round trip under an optional deadline.
     ///
-    /// `nil` is the old contract unchanged: the engine call is awaited directly
-    /// and only cancelling the calling Task ends it. With a deadline the call
-    /// races a timer in a task group; the first to finish wins and the other is
-    /// cancelled. Both engines honour cancellation by resolving their pending
-    /// ticket, so a timed-out request does not linger here — a connect that
-    /// runs out of time is torn down, and a wallet reply after the deadline is
-    /// ignored, exactly as after a cancel. What the deadline cannot do is reach
-    /// the wallet: a request that already arrived there may still be approved,
-    /// and the app will not hear of it. Cancelling the calling Task still works:
-    /// the group's children are cancelled with it.
+    /// `nil`: the call is awaited directly, and only cancelling the Task ends it.
+    /// With a deadline the call races a timer in a task group; the loser is
+    /// cancelled, so a timed-out request is torn down as after a cancel. A
+    /// request the wallet already received may still be approved there.
     private static func withTimeout<T: Sendable>(
         _ timeout: Duration?,
         _ operation: @escaping @Sendable () async throws -> T

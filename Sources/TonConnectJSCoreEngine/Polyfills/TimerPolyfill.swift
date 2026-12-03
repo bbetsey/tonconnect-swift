@@ -2,15 +2,11 @@ import Foundation
 import JavaScriptCore
 
 /// setTimeout/setInterval/clearTimeout/clearInterval → DispatchSourceTimer.
-/// NOT stateless: init(jsQueue:) — the timer fires on the same serial queue that
-/// owns the JSContext (a divergence from kit-ios, which uses a
-/// separate callbackQueue).
+/// Not stateless: init(jsQueue:) — the timer fires on the same serial queue that
+/// owns the JSContext.
 ///
-/// Callbacks live in a JS registry on globalThis (the EventSourcePolyfill
-/// pattern) — a GC root, uncollectable, dying with the context. A
-/// JSManagedValue(owner: context) here was effectively a weak reference: GC ate
-/// the callback under pressure, SDK promises hung and dropped the continuation
-/// in awaitPromise (ManagedValueLifetimeTests).
+/// Callbacks live in a JS registry on globalThis (`__tcTimers`), a GC root
+/// that dies with the context, so GC cannot collect a pending callback.
 public final class TimerPolyfill: JSPolyfill {
     private let jsQueue: DispatchQueue
     private let lock = NSLock()
@@ -63,7 +59,7 @@ public final class TimerPolyfill: JSPolyfill {
         nextIdentifier += 1
         lock.unlock()
 
-        // We are on the JS queue (schedule is called only from the
+        // On the JS queue (schedule is called only from the
         // setTimeout/setInterval blocks) — putting a JSValue into the registry is safe.
         ctx.objectForKeyedSubscript("__tcTimers")?
             .setObject(callback, forKeyedSubscript: "\(identifier)" as NSString)

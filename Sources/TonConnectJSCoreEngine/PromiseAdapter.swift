@@ -4,12 +4,10 @@ import os
 
 private let promiseLogger = Logger(subsystem: "tonconnect-swift", category: "JSBridge")
 
-/// The continuation lives in a box, the .then blocks
-/// hold the box. If GC collects a dangling promise together with its reactions
-/// (observed on device: a universal QR connect with dead bridges —
-/// weak JSManagedValues in the polyfills dropped the chain), the box dies without
-/// a resume — and deinit resolves the continuation with a typed error instead of
-/// "SWIFT TASK CONTINUATION MISUSE".
+/// The continuation lives in a box, the .then blocks hold the box. If GC
+/// collects a dangling promise together with its reactions, the box dies
+/// without a resume, and deinit resumes the continuation with
+/// `JSBridgeError.promiseCollected` so it is never leaked.
 final class ContinuationBox {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<String, Error>?
@@ -59,8 +57,9 @@ extension JSCoreBridge {
                     return
                 }
 
-                // The four paths (resolved / rejected / notAPromise / GC-collected)
-                // are mutually exclusive — take() hands the continuation to exactly one.
+                // The paths are mutually exclusive: notAPromise returns above;
+                // take() hands the continuation to exactly one of resolved /
+                // rejected / GC-collected.
                 // JSValue → String INSIDE the callback on the JS queue, before resume.
                 //
                 // The callbacks must NOT capture self — the promise's JS heap

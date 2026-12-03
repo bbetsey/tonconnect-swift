@@ -5,16 +5,14 @@ import Foundation
 /// Two families live here, and the difference is not cosmetic:
 ///
 /// * a regular universal link (`https://app.tonkeeper.com/ton-connect`) carries
-///   our parameters as ordinary query items;
+///   the connect parameters as ordinary query items;
 /// * a Telegram Mini App link (`https://t.me/wallet?attach=wallet`, `tg://…`)
 ///   does not — Telegram never hands arbitrary query parameters to the Mini App.
-///   Everything the wallet must read travels inside a single `startapp` value in
-/// Telegram's own substitution encoding (observed on a live wallet: a plain query
-///   opened the wallet on its default screen, with no request on it at all).
+///   Everything the wallet must read travels inside a single `startapp` value,
+///   in Telegram's substitution encoding.
 ///
-/// SDK parity: `@tonconnect/sdk` utils/url.ts (isTelegramUrl,
-/// encodeTelegramUrlParameters) and universal-link.ts (generateTGUniversalLink,
-/// convertToDirectLink); `@tonconnect/ui` url-strategy-helpers.ts
+/// SDK parity: `@tonconnect/sdk` (isTelegramUrl, encodeTelegramUrlParameters,
+/// generateTGUniversalLink, convertToDirectLink) and `@tonconnect/ui`
 /// (redirectToTelegram, addReturnStrategy).
 ///
 /// `package` on purpose: both engines and the UI build wallet links, but this is
@@ -23,7 +21,7 @@ package enum WalletLink {
 
     // MARK: - which family
 
-    /// SDK parity (utils/url.ts isTelegramUrl): the tg:// scheme or the t.me host.
+    /// SDK parity (isTelegramUrl): the tg:// scheme or the t.me host.
     package static func isTelegram(_ link: String) -> Bool {
         guard let components = URLComponents(string: link) else { return false }
         return isTelegram(components)
@@ -51,20 +49,15 @@ package enum WalletLink {
         components.queryItems = remaining.isEmpty ? nil : remaining
     }
 
-    /// Telegram's own scheme for an `https://t.me/…` wallet link — what lets iOS
-    /// hand the link straight to Telegram when it does not take the https form as
-    /// a universal link (measured on a device for `t.me/sendgrams`: the https link
-    /// went through Safari first).
+    /// Telegram's own scheme for an `https://t.me/…` wallet link; lets iOS open
+    /// Telegram directly when the https form is not handled as a universal link.
     ///
     /// * `https://t.me/<bot>?<query>` → `tg://resolve?domain=<bot>&<query>`
     /// * `https://t.me/<bot>/<app>?<query>` → `tg://resolve?domain=<bot>&appname=<app>&<query>`
     /// * `https://t.me/sendgrams?<query>` → `tg://sendgrams?<query>`
     ///
-    /// The first two are documented at core.telegram.org/api/links (bot and
-    /// named Mini App links) and are what `@tonconnect/ui` builds in
-    /// `convertToTGDeepLink`. `sendgrams` is not a bot but a Telegram path of its
-    /// own: t.me's page for it redirects to `tg://sendgrams`, and the registry's
-    /// `telegram` entry declares exactly that as its `deepLink`.
+    /// Forms per core.telegram.org/api/links (as `@tonconnect/ui`'s
+    /// `convertToTGDeepLink` builds them); `sendgrams` maps to `tg://sendgrams`.
     ///
     /// Every query item is kept in order and byte for byte, so the `startapp`
     /// payload reaches Telegram as it was built. Anything else — not t.me, a
@@ -93,11 +86,9 @@ package enum WalletLink {
         return result.url
     }
 
-    /// t.me paths that are Telegram's own features rather than bot names, each
-    /// with a `tg://<path>` form of its own. One entry today: the registry gives
-    /// `deepLink: "tg://sendgrams"` to its `telegram` wallet and to nothing else.
-    /// A name here, not the registry's `deepLink`, because the opener only ever
-    /// sees the URL it is asked to open.
+    /// t.me paths that are Telegram features with their own `tg://<path>` form,
+    /// not bot names. Listed here because the opener sees only the URL, not the
+    /// registry's `deepLink`.
     private static let specialTelegramPaths: Set<String> = ["sendgrams"]
 
     /// A Telegram username or Mini App short name: letters, digits, underscores.
@@ -117,9 +108,9 @@ package enum WalletLink {
         return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 
-    /// SDK parity (utils/url.ts encodeTelegramUrlParameters) — the substitution
-    /// ORDER is load-bearing: dots/dashes/underscores first, then the separators,
-    /// then every remaining percent sign becomes the `--` marker.
+    /// SDK parity (encodeTelegramUrlParameters). The substitution order matters:
+    /// dots/dashes/underscores first, then the separators, then every remaining
+    /// percent sign becomes the `--` marker.
     package static func encodeTelegramParameters(_ parameters: String) -> String {
         parameters
             .replacingOccurrences(of: ".", with: "%2E")
@@ -132,10 +123,10 @@ package enum WalletLink {
 
     // MARK: - return strategy
 
-    /// Appends `ret=<strategy>` to a link we are about to open — the wallet sends
-    /// the user back to us after approval/rejection.
+    /// Appends `ret=<strategy>` to a link about to be opened, so the wallet sends
+    /// the user back to the app after approval or rejection.
     ///
-    /// For a Telegram link the ret rides INSIDE the `startapp` payload as a
+    /// For a Telegram link the ret rides inside the `startapp` payload as a
     /// `-ret__back` suffix (SDK parity: addReturnStrategy). A link with no payload
     /// of its own — waking an already connected wallet — still gets a bare
     /// `startapp=tonconnect` first, exactly as redirectToTelegram does.

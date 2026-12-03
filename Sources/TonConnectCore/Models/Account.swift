@@ -1,7 +1,7 @@
 import Foundation
 
 /// The connected account — a projection of the wallet's ton_addr reply (spec/connect.md).
-/// Populated by the engine/facade from TonAddressItemReply on a successful connect.
+/// Built from TonAddressItemReply on a successful connect.
 public struct Account: Equatable, Sendable {
     public let address: String
     public let network: String

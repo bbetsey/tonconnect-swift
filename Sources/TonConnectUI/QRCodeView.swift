@@ -1,7 +1,7 @@
 import SwiftUI
 import CoreImage.CIFilterBuiltins
 
-/// The QR code as upstream `@tonconnect/ui` 6.0.0 draws it: dark modules merge
+/// The QR code as `@tonconnect/ui` draws it: dark modules merge
 /// into smooth shapes with squircle corners, the finder patterns are rounded
 /// rings, and the modules under the logo are left out. CIQRCodeGenerator
 /// provides the module matrix at error-correction level M; upstream draws at
@@ -26,12 +26,12 @@ struct QRCodeView: View {
             }
             .aspectRatio(1, contentMode: .fit)
         } else {
-            Image(systemName: "xmark.circle") // unreachable: a URL always encodes
+            Image(systemName: "xmark.circle") // shown only if the URL cannot be encoded
         }
     }
 }
 
-/// A port of upstream's `squircle-qr.ts` (`@tonconnect/ui` 6.0.0): the same
+/// A port of `@tonconnect/ui`'s squircle QR renderer: the same
 /// constants, the same rule for which corners are rounded, the same finder
 /// patterns and the same superellipse hole. Geometry is in module units, with
 /// the origin at the top left and y pointing down.
@@ -86,7 +86,7 @@ enum SquircleQR {
         case close
     }
 
-    /// Upstream's cleared middle (`index.tsx`): as many whole modules as cover
+    /// Upstream's cleared middle: as many whole modules as cover
     /// `logoSide` at the code's drawn size, one more where needed to match the
     /// parity of the module count, so it sits exactly centred.
     static func hole(moduleCount: Int, codeSide: CGFloat, logoSide: CGFloat) -> Hole? {
@@ -291,9 +291,9 @@ enum SquircleQR {
     }
 }
 
-/// The QR's boolean module matrix: CIQRCodeGenerator renders 1 pixel = 1 module,
-/// we read the raster and trim the quiet zone (the light border). Buffer row 0
-/// is the top of the image (verified empirically), so no flip is needed.
+/// The QR's module matrix: CIQRCodeGenerator renders one pixel per module;
+/// the raster is read and the quiet zone (the light border) trimmed. Buffer
+/// row 0 is the top of the image, so no flip is needed.
 struct QRMatrix {
     let size: Int
     private let dark: [Bool]

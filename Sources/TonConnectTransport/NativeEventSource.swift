@@ -9,11 +9,9 @@ public enum NativeEventSourceError: Error, Equatable, Sendable {
     case limitExceeded(SSEEventParser.LimitViolation)
 }
 
-/// An honest low-level wrapper of the browser EventSource over a URLSession stream.
-/// Does NOT reconnect on its own: on a drop it calls onError, and the reconnect
-/// cadence is held one layer up (otherwise two layers race to reconnect the same
-/// client_id). NativeEngine ADDS its own reconnect layer on top of this very
-/// wrapper, additively.
+/// A low-level EventSource over a URLSession stream. It never reconnects on its
+/// own: on a drop it calls onError, and the caller owns the reconnect policy
+/// (so two layers never race to reconnect the same client_id).
 public final class NativeEventSource: NSObject, @unchecked Sendable {
     /// Mirrors the browser EventSource readyState values, same numbering.
     public enum ReadyState: Int, Sendable { case connecting = 0, open = 1, closed = 2 }
@@ -25,9 +23,9 @@ public final class NativeEventSource: NSObject, @unchecked Sendable {
     private var task: URLSessionDataTask?
     private let stateLock = NSLock()
     private var _readyState: ReadyState = .connecting
-    /// Test seam (internal): tests inject a configuration with the fake's
-    /// protocolClasses. URLProtocol.registerClass has no effect on sessions with
-    /// a custom configuration (verified empirically).
+    /// Test seam: tests inject a configuration with the fake's protocolClasses,
+    /// since URLProtocol.registerClass does not reach sessions with a custom
+    /// configuration.
     var sessionConfiguration: URLSessionConfiguration = .ephemeral
 
     /// The stream is open — set these before calling ``connect()``.
@@ -35,13 +33,10 @@ public final class NativeEventSource: NSObject, @unchecked Sendable {
     /// One parsed SSE event: the frame id (used as `last_event_id` on reconnect)
     /// and its data payload.
     public var onMessage: ((_ id: String?, _ data: String) -> Void)?
-    /// The stream ended or failed. Reconnecting is the caller's decision — this
-    /// wrapper deliberately never does it on its own.
+    /// The stream ended or failed. Reconnecting is the caller's decision.
     public var onError: ((Error?) -> Void)?
-    /// onRawData — the fact that bytes arrived (including a heartbeat without
-    /// data:, which the parser ignores per spec), for the reconnect layer's
-    /// heartbeat watchdog. The transport still never
-    /// reconnects on its own.
+    /// Bytes arrived (including a heartbeat without `data:`, which the parser
+    /// ignores per spec); feeds the reconnect layer's heartbeat watchdog.
     public var onRawData: ((Data) -> Void)?
 
     /// Thread-safe snapshot of the stream's state.
@@ -95,10 +90,8 @@ extension NativeEventSource: URLSessionDataDelegate {
                            completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            // A refusal is a refusal. The body used to be fed to the parser like a
-            // live stream: an `id:` inside a 403 page became the next
-            // last_event_id and went into the session record, and its bytes
-            // re-armed the heartbeat watchdog.
+            // The body of a refusal is not parsed: an `id:` in an error page must
+            // not become the next last_event_id or re-arm the heartbeat watchdog.
             completionHandler(.cancel)
             fail(NativeEventSourceError.httpStatus(code))
             return

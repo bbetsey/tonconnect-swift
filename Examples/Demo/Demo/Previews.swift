@@ -3,10 +3,9 @@ import SwiftUI
 import TonConnectCore
 import TonConnectUI
 
-/// A toy engine for the Xcode canvas. It implements the PUBLIC TonConnectEngine
-/// protocol from Core, so the previews never import a real engine — which also
-/// proves the protocol is enough to build against. Operations "think" for a
-/// moment and then succeed, so the screen can be clicked through with no network.
+/// A toy engine for the Xcode canvas and the Playground, built on the public
+/// `TonConnectEngine` protocol. Operations answer after a short pause with the
+/// configured `Outcome`, without a network.
 final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
     let events: AsyncStream<TonConnectEvent>
     private let continuation: AsyncStream<TonConnectEvent>.Continuation
@@ -50,8 +49,8 @@ final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
             id: 1,
             payload: ConnectSuccessPayload(
                 items: [.tonAddress(TonAddressItemReply(
-                    // a valid TEP-2 vector, so userFriendlyAddress() produces a real
-                    // UQ… address and the truncated address on the button looks live
+                    // a valid raw address, so userFriendlyAddress() produces a real
+                    // (testnet) address for the button
                     address: "0:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                     network: "-3",
                     publicKey: "deadbeef",
@@ -72,7 +71,7 @@ final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
 
     func connectUniversal(bridgeURLs: [String], items: [ConnectItem]) async throws -> ConnectEvent {
         continuation.yield(.connectLinkGenerated(URL(string: "tc://preview-universal-qr")!))
-        try await Task.sleep(for: .seconds(3600))       // the QR stays up for as long as you want to look at it
+        try await Task.sleep(for: .seconds(3600))       // the QR stays up
         throw TonConnectError.network(message: "preview never connects via QR")
     }
 
@@ -118,17 +117,12 @@ final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
 }
 
 extension CompositionRoot {
-    /// The launch argument that runs the app on the toy engine, already
-    /// connected: `xcrun simctl launch <device> com.tonconnect.swift.example
-    /// -previewEngine`. It lets the operation sheet be looked at on a simulator,
-    /// which has no wallet to connect. Add `-previewWallet tonkeeper` (any
-    /// registry `app_name`) for the sheet with that wallet's icon; without it
-    /// the sheet shows the spinner of a wallet the list does not know. The toy
-    /// engine never reports a request as sent, so the sheet does not jump to the
-    /// wallet before the operation ends. `-previewOutcome declined`,
-    /// `walletError` or `network` makes the toy wallet answer that way instead
-    /// of succeeding; with `network` the first attempt fails and the sheet's
-    /// Retry then succeeds. Debug builds only.
+    /// Launch arguments for running the app on the toy engine, already
+    /// connected (debug builds only): `-previewEngine`;
+    /// `-previewWallet <app_name>` for that wallet's icon (default: a wallet
+    /// the list does not know, shown with a spinner);
+    /// `-previewOutcome declined|walletError|network` (with `network`, the
+    /// first attempt fails and Retry succeeds).
     static let previewEngineArgument = "-previewEngine"
     static let previewWalletDefault = "previewWallet"
     static let previewOutcomeDefault = "previewOutcome"

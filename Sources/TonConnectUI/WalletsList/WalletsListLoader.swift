@@ -7,8 +7,7 @@ import Foundation
 public final class WalletsListLoader: ObservableObject {
     @Published public private(set) var wallets: [WalletsListEntry] = []
 
-    // The registry URL upstream's WalletsListManager fetches (@tonconnect/sdk 5.1.0):
-    // the same entries as the GitHub wallets-list repo, icons mirrored on config.ton.org.
+    // The wallets registry @tonconnect/sdk fetches.
     private let remoteURL = URL(string: "https://config.ton.org/wallets-v2.json")!
     private let session: URLSession
     private let bundle: Bundle

@@ -2,8 +2,8 @@
 import SwiftUI
 import TonConnectCore
 
-/// A toy engine for the canvas: connect "thinks" for 1.5s and connects a fake
-/// account — the whole flow is clickable in live previews without a device or network.
+/// A toy engine for the canvas: connect answers after 1.5s with a fake
+/// account, send succeeds and sign is declined, all without a network.
 private final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
     let events: AsyncStream<TonConnectEvent>
     private let continuation: AsyncStream<TonConnectEvent>.Continuation
@@ -21,7 +21,7 @@ private final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
             id: 1,
             payload: ConnectSuccessPayload(
                 items: [.tonAddress(TonAddressItemReply(
-                    // a valid TEP-2 vector — the button renders a real truncated address
+                    // a valid raw address, so the button shows a truncated user-friendly one
                     address: "0:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                     network: "-3",
                     publicKey: "deadbeef",
@@ -36,7 +36,7 @@ private final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
     
     func connectUniversal(bridgeURLs: [String], items: [ConnectItem]) async throws -> ConnectEvent {
         continuation.yield(.connectLinkGenerated(URL(string: "tc://preview-universal-qr")!))
-        try await Task.sleep(for: .seconds(3600)) // the QR stays up — tinker in the canvas as long as you like
+        try await Task.sleep(for: .seconds(3600)) // the QR stays up
         throw TonConnectError.network(message: "preview never connects via QR")
     }
 
@@ -45,7 +45,7 @@ private final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
     }
 
     func sendTransaction(_ payload: SendTransactionPayload) async throws -> WalletResponse {
-        try await Task.sleep(for: .seconds(1.5)) // the pending toast stays visible
+        try await Task.sleep(for: .seconds(1.5)) // long enough to see the pending state
         return .success(result: "te6ccPreviewBoc", id: "1")
     }
 
@@ -59,7 +59,7 @@ private final class PreviewEngine: TonConnectEngine, @unchecked Sendable {
     }
 }
 
-/// The full rig: button + overlay + operation probes (a mini-Harness).
+/// The button with two operation probes (send succeeds, sign is declined).
 private struct FullFlowPreviewHost: View {
     @StateObject private var tonConnect = TonConnect(engine: PreviewEngine(), autoRestore: false)
 

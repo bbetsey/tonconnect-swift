@@ -1,8 +1,7 @@
 import Foundation
 
 /// Which wallets the picker's home screen and its All Wallets grid show, and
-/// where (SDK parity: `mobile-universal-modal/index.tsx` and
-/// `all-wallets-list-modal/index.tsx` of @tonconnect/ui 6.0.0). Pure: the sheet
+/// where, after @tonconnect/ui. Pure: the sheet
 /// hands it the loaded list with rank ties already shuffled, so the same input
 /// always lays out the same way and tiles do not jump on re-render.
 struct WalletPickerHomeLayout: Equatable {

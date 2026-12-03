@@ -83,7 +83,7 @@ extension Color {
     }
 }
 
-/// Upstream's icons (`components/icons`), kept as template vectors in the
+/// Upstream's icons, kept as template vectors in the
 /// package's asset catalog and drawn in the colour around them.
 enum TCGlyph: String {
     /// `QRIcon`, 16×17.
@@ -116,7 +116,7 @@ enum TCGlyph: String {
     }
 }
 
-/// Upstream's `chip` surface (`styles/chip.ts`): lighter than the sheet in
+/// Upstream's `chip` surface: lighter than the sheet in
 /// either theme — near-white with a soft shadow in the light one, a wash of
 /// blue-grey in the dark one — with a thin light edge along the top.
 struct ChipBackground<S: InsettableShape>: View {
@@ -177,8 +177,8 @@ extension View {
     }
 }
 
-/// Upstream's `TelegramConnectButton` (`components/connect-button/index.tsx`)
-/// on every OS version: the `telegramButton` blue, a white wash fading down
+/// Upstream's `TelegramConnectButton` on every OS version: the
+/// `telegramButton` blue, a white wash fading down
 /// from the top, a bright rim along the top edge, a faint light hairline all
 /// round and a glow of its own blue below.
 struct TelegramButtonBackground: View {
@@ -212,7 +212,7 @@ struct TelegramButtonBackground: View {
 
 // MARK: - the small pill
 
-/// Upstream's small `Button` (`components/button/style.ts`, scale `m`):
+/// Upstream's small `Button` (scale `m`):
 /// Retry, Show QR Code and Get in the picker, Open wallet on the operation
 /// sheet. 15pt medium on a 20pt line, 9pt above and
 /// below it, 16pt at the sides but 12pt on the side of an icon, the icon 6pt
@@ -295,9 +295,7 @@ struct InsetTopEdge: View {
 
 enum SheetLayout {
     /// The widest the sheets' content gets, centred in a wider sheet (iPhone
-    /// landscape, iPad): upstream's phone sheet, `max-width: 440px`
-    /// (`components/modal/style.ts`). No iPhone is wider in portrait (the Pro
-    /// Max models are 440pt), so portrait never meets it.
+    /// landscape, iPad); upstream's `max-width: 440px`.
     static let contentMaxWidth: CGFloat = 440
 }
 
@@ -319,7 +317,7 @@ enum SurfaceLook: Equatable {
 }
 
 /// What sits on the sheets: the system's for `.liquidGlass`, `@tonconnect/ui`'s
-/// colours (`styles/default-colors.ts`) for `.classic`. Hex values, `nil`
+/// colours for `.classic`. Hex values, `nil`
 /// where the system's own style applies.
 enum TCPalette {
     /// The sheet: `background.primary` in the light theme, the lighter

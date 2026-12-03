@@ -13,17 +13,15 @@ struct NativeSessionStore {
         self.sessionId = sessionId
     }
 
-    /// Our own key; the schema version is right in the field name — NOT the @tonconnect/sdk keys.
+    /// The engine's own key, with the schema version in the field name (not the @tonconnect/sdk keys).
     private var key: String { SessionKey.make(sessionId: sessionId, field: "native.v1") }
 
     /// nil = no session (not an error); corrupt JSON = decodeFailure (not a silent nil).
     ///
-    /// A record that parses is not yet a record we can run on: the storage is
-    /// shared with whatever else the app puts there, and a consumer may supply
-    /// its own `TonConnectStorage`. A future schema version, a counter outside
-    /// its range (the RPC id must stay incrementable — `Int.max` trapped on the
-    /// first request, at every launch, with no way out short of a new connect)
-    /// are refused here as `decodeFailure`, the contract for a corrupt record.
+    /// A record that parses is still checked, since the storage may be shared or
+    /// supplied by the consumer: an unknown schema version or a counter out of
+    /// range (nextRpcRequestId must be in 1..<Int.max so it can be incremented;
+    /// lastWalletEventId must not be negative) throws `decodeFailure`.
     func load() async throws -> NativeSession? {
         guard let json = try await storage.get(key) else { return nil }
         let session: NativeSession
@@ -47,7 +45,7 @@ struct NativeSessionStore {
         try await storage.set(String(decoding: data, as: UTF8.self), forKey: key)
     }
 
-    /// Removes ONLY our own native key; foreign records (JS SDK) are left alone.
+    /// Removes only the native engine's key; other records (e.g. the JS SDK's) are left alone.
     func clear() async throws {
         try await storage.remove(key)
     }
@@ -61,7 +59,7 @@ struct NativeSessionStore {
         }
         let current = session.nextRpcRequestId
         let (next, overflow) = current.addingReportingOverflow(1)
-        guard !overflow else { // load() refuses Int.max already; belt and braces
+        guard !overflow else { // load() already refuses Int.max
             throw TonConnectError.internalError(message: "rpc request id counter exhausted")
         }
         session.nextRpcRequestId = next
@@ -69,15 +67,15 @@ struct NativeSessionStore {
         return current
     }
 
-    /// A targeted re-persist on EVERY incoming SSE frame carrying an id (W2: replay
-    /// protection must survive a cold restart, not just the first connect). No session → no-op.
+    /// Persists the id of an incoming SSE frame, so a reconnect after a cold
+    /// start resumes from it. No session → no-op.
     func updateLastEventId(_ id: String) async throws {
         guard var session = try await load() else { return }
         session.lastEventId = id
         try await save(session)
     }
 
-    /// Symmetrically: on every VALID wallet event after the monotonicity check.
+    /// Persists the id of a wallet event that passed the monotonicity check. No session → no-op.
     func updateLastWalletEventId(_ id: Int) async throws {
         guard var session = try await load() else { return }
         session.lastWalletEventId = id

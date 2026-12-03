@@ -6,13 +6,12 @@ enum SessionCryptoError: Error, Equatable, Sendable {
     case decryptionFailed
     case invalidKeyLength(expected: Int, actual: Int)
     /// The peer's public key is a point of small order (all zeros, u = 1 and
-    /// friends): the shared secret it yields is a constant that does not depend
-    /// on our secret key at all. TweetNaCl accepts such a key; libsodium refuses
-    /// it, and so do we.
+    /// the like): the shared secret it yields does not depend on the session's
+    /// secret key. TweetNaCl accepts such a key; libsodium and this type refuse it.
     case weakPeerKey
 }
 
-/// A byte-for-byte port of the JS SessionCrypto class from @tonconnect/protocol@3.0.0.
+/// A byte-for-byte port of the JS SessionCrypto class from @tonconnect/protocol.
 /// Wire format: nonce(24) || ciphertext, raw bytes (text encoding is the bridge layer).
 /// Everything internal.
 struct SessionCrypto {
@@ -25,17 +24,17 @@ struct SessionCrypto {
     private static let zeroBytes = 32
     private static let boxZeroBytes = 16
 
-    /// A fresh keypair; entropy comes from the randombytes seam (01).
+    /// A fresh keypair; entropy comes from the randombytes seam (RandomBytesBridge).
     init() {
         _ = RandomBytesBridge.bootstrap
         var publicKey = [UInt8](repeating: 0, count: 32)
         var secretKey = [UInt8](repeating: 0, count: 32)
         _ = crypto_box_curve25519xsalsa20poly1305_tweet_keypair(&publicKey, &secretKey)
         self.keyPair = (publicKey, secretKey)
-        self.sessionId = HexCoding.toHexString(publicKey) // like the oracle — in the constructor
+        self.sessionId = HexCoding.toHexString(publicKey) // set in the constructor, as in @tonconnect/protocol
     }
 
-    /// Restore from stringifyKeypair (oracle: createKeypairFromString stores BOTH halves as hex strings).
+    /// Restores from stringifyKeypair: both halves as hex strings (as createKeypairFromString).
     init(keyPair: (publicKey: String, secretKey: String)) throws {
         let publicKey = try HexCoding.hexToByteArray(keyPair.publicKey)
         let secretKey = try HexCoding.hexToByteArray(keyPair.secretKey)
@@ -50,8 +49,8 @@ struct SessionCrypto {
         return key
     }
 
-    /// A peer key is usable only if the Diffie-Hellman result with OUR secret is
-    /// not the all-zero point — the signature of a small-order key. Checked on
+    /// A peer key is usable only if the Diffie-Hellman result with the session's
+    /// secret is not the all-zero point, the sign of a small-order key. Checked on
     /// every encrypt and decrypt, which also covers the moment a wallet key is
     /// pinned (the connect event is decrypted with it first) and a key read back
     /// from the store. One extra scalar multiplication per frame.

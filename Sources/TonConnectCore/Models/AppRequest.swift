@@ -27,8 +27,7 @@ public struct DisconnectRequest: Codable, Equatable, Sendable {
 }
 
 /// spec/rpc.md § SendTransactionRequest — payload is JSON-encoded inside params[0].
-/// The spec's optional `items` field is omitted: its element shape is not yet
-/// spec-verified; default Codable synthesis ignores an incoming key.
+/// The spec's optional `items` field is not modelled; decoding ignores it.
 public struct SendTransactionPayload: Codable, Equatable, Sendable {
     /// One outgoing message of the transaction. `amount` is in nanotons as a
     /// decimal string, and `payload`/`stateInit` are base64 BOCs when present.

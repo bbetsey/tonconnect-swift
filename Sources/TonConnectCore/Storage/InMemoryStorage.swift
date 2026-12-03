@@ -1,7 +1,7 @@
 import Foundation
 
-/// Actor-backed in-memory TonConnectStorage — for tests and previews.
-/// Second subject of the storage-parity conformance suite.
+/// Actor-backed in-memory TonConnectStorage, for tests and previews. Passes
+/// the same storage conformance suite as KeychainStorage.
 public actor InMemoryStorage: TonConnectStorage {
     private var storage: [String: String] = [:]
 
