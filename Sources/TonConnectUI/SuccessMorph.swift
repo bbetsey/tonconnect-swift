@@ -262,7 +262,7 @@ struct SuctionModifier: ViewModifier, Animatable {
     /// Where the point is: this far from the content's top.
     let lift: CGFloat
 
-    var animatableData: Double {
+    nonisolated var animatableData: Double {
         get { progress }
         set { progress = newValue }
     }
