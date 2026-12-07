@@ -35,9 +35,9 @@ enum SuccessWave {
     /// How far behind the rim its haze trails.
     static let hazeWidth: CGFloat = 150
     /// How far into the sheet the outline's glow reaches from the top and the sides.
-    static let glowWidth: CGFloat = 76
+    static let glowWidth: CGFloat = 30
     /// How far it reaches from the bottom edge, where it is strongest.
-    static let glowBottomHeight: CGFloat = 170
+    static let glowBottomHeight: CGFloat = 64
     /// The glow appears over this distance behind the rim.
     static let glowRevealFeather: CGFloat = 48
     /// The glow on the top and the sides, as a share of the glow at the bottom.
@@ -128,7 +128,7 @@ enum SuccessWave {
         /// Added light: the hot edge is a pale lime that burns towards white
         /// over the green under it; inwards the green cools towards teal.
         static let dark = Style(isAdditive: true, hazeOpacity: 0.5, rimOpacity: 0.85,
-                                coreWhiteness: 0.55, coreOpacity: 0.9, glowOpacity: 0.95,
+                                coreWhiteness: 0.55, coreOpacity: 0.9, glowOpacity: 0.44,
                                 dotDarkness: 0, dotOpacity: 0.95,
                                 glowBody: .init(red: 0.19, green: 0.82, blue: 0.35),
                                 glowDrift: .init(red: 0.08, green: 0.82, blue: 0.50),
@@ -137,7 +137,7 @@ enum SuccessWave {
         /// Laid over a light sheet a pale lime would vanish, so the hot edge
         /// is a saturated yellow-green and the depths a darker sea green.
         static let light = Style(isAdditive: false, hazeOpacity: 0.55, rimOpacity: 0.9,
-                                 coreWhiteness: 0, coreOpacity: 1, glowOpacity: 1,
+                                 coreWhiteness: 0, coreOpacity: 1, glowOpacity: 0.45,
                                  dotDarkness: 0.45, dotOpacity: 0.9,
                                  glowBody: .init(red: 0.20, green: 0.78, blue: 0.35),
                                  glowDrift: .init(red: 0.0, green: 0.72, blue: 0.52),
@@ -195,7 +195,7 @@ enum SuccessWaveCollision {
     static let flashWidth: CGFloat = 56
     static let flashDuration: TimeInterval = 0.13
     /// The flash at its strongest, on the nearest wall.
-    static let flashStrength = 1.0
+    static let flashStrength = 0.4
     /// The glow takes this long to appear where the front has just arrived,
     /// and tapers to nothing over ``arrivalTaper`` at the head of its run...
     static let arrivalDuration: TimeInterval = 0.1
@@ -1008,8 +1008,11 @@ struct SuccessWaveWarmUpView: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
-    /// Faint enough not to be seen, present enough to be drawn.
+    /// Faint enough not to be seen, present enough to be drawn...
     static let opacity = 0.01
+    /// ...and shrunk to a speck: on a dark sheet the added light of the whole
+    /// ring shows even this faint.
+    static let scale: CGFloat = 0.04
     /// A moment when the ring, the glow and the dots are all on
     /// the sheet: the ring has met the walls and is still short of the corners.
     static var sampleMoment: TimeInterval { SuccessWave.delay + SuccessWave.travelDuration * 0.45 }
@@ -1032,6 +1035,7 @@ struct SuccessWaveWarmUpView: View {
             SuccessWaveView.drawDots(at: elapsed, style: style, center: center, in: context)
         }
         .opacity(Self.opacity)
+        .scaleEffect(Self.scale)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

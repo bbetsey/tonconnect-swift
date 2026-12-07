@@ -185,9 +185,11 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   wait for the answer, and a request or restore still waits for it, as before.
 - A successful operation no longer swaps the pending screen for a separate
   result with confetti. The wallet's icon on the operation sheet becomes the
-  result itself: the pending texts and "Open wallet" are sucked into the icon,
-  their ends ahead of their middle so that they bend round it as they go, a
-  multitude of small dots gathers into a halo round it, and
+  result itself: the pending texts are sucked into the icon, their ends
+  ahead of their middle so that they bend round it as they go, and turn
+  round it with the icon (a Metal shader on iOS 17 and later; before that
+  they are bent in strips and do not turn), "Open wallet" fades where it
+  stands, a multitude of small dots gathers into a halo round it, and
   the icon moves to the middle of the sheet, winding down on the way: it
   makes one turn clockwise while it shrinks to a small disc, its waiting ring
   fades, its shape rounds off into a circle, and the picture turns green. As
@@ -196,7 +198,7 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   wave leaves the badge and runs into
   the sheet's edges instead of passing through them: it flattens against each
   edge in turn, the nearest first, and dies there: nothing comes back off the
-  edge. The edge flashes where it is hit and a wide glow runs along it from
+  edge. The edge flashes where it is hit and a faint glow runs along it from
   that point towards the corners. The glow is what is left of the wave: it
   reaches deep into the sheet, unevenly, like liquid thrown at the walls,
   deepest along the bottom, higher up one side than the other, with a wavy

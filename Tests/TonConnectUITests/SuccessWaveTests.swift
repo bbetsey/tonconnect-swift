@@ -41,12 +41,15 @@ struct SuccessWaveTests {
         #expect(SuccessMorph.gatherDuration == 0.3)
         // The pending texts are gone before the icon arrives.
         #expect(SuccessMorph.pendingTextFadeDuration < SuccessMorph.gatherDuration)
-        // The picture starts dissolving while the icon travels; the checkmark
-        // is drawn once the wave has left.
+        // The picture starts dissolving while the icon travels; an outcome's
+        // glyph shows once the wave has left, and a success's checkmark once
+        // the disc has burst out.
         #expect(SuccessMorph.fillDelay > 0)
         #expect(SuccessMorph.fillDelay < SuccessMorph.gatherDuration)
         #expect(SuccessMorph.checkmarkDelay == SuccessMorph.waveDelay)
-        #expect(isClose(SuccessMorph.morphEnd, 0.5))
+        #expect(isClose(SuccessMorph.successCheckmarkDelay,
+                        SuccessMorph.waveDelay + SuccessMorph.exhaleRiseDuration))
+        #expect(isClose(SuccessMorph.morphEnd, 0.61))
         // The wave and the haptic leave as the icon arrives.
         #expect(SuccessMorph.waveDelay == SuccessMorph.gatherDuration)
         #expect(SuccessMorph.hapticDelay(reduceMotion: false) == SuccessMorph.waveDelay)
@@ -92,8 +95,8 @@ struct SuccessWaveTests {
     @Test func testPendingTextsAreDrawnUpTowardsTheIconAndTheTitleComesOutDownwards() {
         #expect(SuccessMorph.pullInScale < 1)
         #expect(SuccessMorph.pendingTextPullOffset < 0)
-        // The button is farther from the icon than the texts are.
-        #expect(SuccessMorph.openWalletPullOffset < SuccessMorph.pendingTextPullOffset)
+        // The button is gone before the texts reach the icon.
+        #expect(SuccessMorph.openWalletFadeDuration < SuccessMorph.pendingTextFadeDuration)
         #expect(SuccessMorph.pendingTextFadeDuration <= SuccessMorph.gatherDuration)
         // The title starts nearer the badge and smaller, and ends in its place.
         #expect(SuccessMorph.titleEmergeOffset < 0)

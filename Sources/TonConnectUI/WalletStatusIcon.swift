@@ -75,7 +75,7 @@ struct WalletStatusIcon<Icon: View>: View {
                 .trim(from: 0, to: status == .success ? 1 : 0)
                 .stroke(.white, style: StrokeStyle(lineWidth: Metrics.checkmarkStroke, lineCap: .round, lineJoin: .round))
                 .frame(width: Metrics.checkmarkSize.width, height: Metrics.checkmarkSize.height)
-                .animation(SuccessMorph.checkmark, value: result)
+                .animation(SuccessMorph.successCheckmark, value: result)
             CrossShape()
                 .trim(from: 0, to: status == .declined ? 1 : 0)
                 .stroke(.white, style: StrokeStyle(lineWidth: Metrics.checkmarkStroke, lineCap: .round))

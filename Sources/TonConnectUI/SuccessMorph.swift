@@ -14,13 +14,13 @@ enum SuccessMorph {
     static let gatherDuration: TimeInterval = 0.3
     /// The pending texts are gone this long after the success.
     static let pendingTextFadeDuration: TimeInterval = 0.28
-    /// Sucked into the icon, the pending texts and "Open wallet" shrink to
+    /// Sucked into the icon, the pending texts shrink to
     /// this height and move this far on their way out, their ends ahead of
-    /// their middle (``Suction``). The texts are under the icon and the
-    /// button farther down, so both go up.
+    /// their middle (``Suction``). The texts are under the icon, so they go up.
     static let pullInScale: CGFloat = 0.12
     static let pendingTextPullOffset: CGFloat = -64
-    static let openWalletPullOffset: CGFloat = -128
+    /// "Open wallet" is not drawn in: it is gone this soon, before the texts.
+    static let openWalletFadeDuration: TimeInterval = 0.15
     /// The icon of an outcome other than a success is squeezed to this size
     /// by the time it arrives.
     static let inhaleScale: CGFloat = 0.8
@@ -41,9 +41,11 @@ enum SuccessMorph {
     /// winding down, so that the disc is green when it bursts out.
     static let successFillDelay: TimeInterval = 0.17
     static let successFillDuration: TimeInterval = 0.13
-    /// The checkmark starts stroking in as the wave leaves, and how long it takes.
+    /// An outcome's glyph starts showing as the wave leaves, and how long it takes.
     static var checkmarkDelay: TimeInterval { waveDelay }
     static let checkmarkDuration: TimeInterval = 0.2
+    /// A success's checkmark waits for the disc to have burst out.
+    static var successCheckmarkDelay: TimeInterval { waveDelay + exhaleRiseDuration }
     /// A success's ring is gone this long after the success, before the
     /// picture has turned green.
     static let ringReleaseDuration: TimeInterval = 0.15
@@ -64,7 +66,7 @@ enum SuccessMorph {
 
     /// The moment the morph is over and only the wave's glow is still fading.
     static var morphEnd: TimeInterval {
-        max(successFillDelay + successFillDuration, checkmarkDelay + checkmarkDuration)
+        max(successFillDelay + successFillDuration, successCheckmarkDelay + checkmarkDuration)
     }
 
     /// The sheet's layout on a success: what moves the icon to the badge's place.
@@ -88,6 +90,9 @@ enum SuccessMorph {
     static var inhale: Animation { .timingCurve(0.16, 1, 0.3, 1, duration: gatherDuration) }
     /// The winding down of a success gathers speed towards its end.
     static var collapse: Animation { .easeIn(duration: gatherDuration) }
+    /// The same curve, for what turns with the icon outside an animation.
+    @available(iOS 17.0, macOS 14.0, *)
+    static var collapseCurve: UnitCurve { .easeIn }
     static var exhaleRise: Animation { .easeOut(duration: exhaleRiseDuration) }
     static var exhaleSettle: Animation {
         .spring(response: exhaleSettleResponse, dampingFraction: exhaleSettleDamping)
@@ -100,6 +105,9 @@ enum SuccessMorph {
             : .easeInOut(duration: fillDuration).delay(fillDelay)
     }
     static var checkmark: Animation { .easeOut(duration: checkmarkDuration).delay(checkmarkDelay) }
+    static var successCheckmark: Animation {
+        .easeOut(duration: checkmarkDuration).delay(successCheckmarkDelay)
+    }
     /// The ring's fading on a success; any other change brings it back with
     /// the ring's own animation.
     static func ringRelease(for status: WalletStatusIconStatus) -> Animation {
@@ -114,13 +122,21 @@ enum SuccessMorph {
     /// the icon as they fade, and on a retry they come back out of it. With
     /// Reduce Motion they are gone at once, so nothing of the old screen is
     /// seen out of place while the result fades in; on a retry they fade back in.
-    static func pendingTexts(reduceMotion: Bool) -> AnyTransition {
-        pulledIn(by: pendingTextPullOffset, reduceMotion: reduceMotion)
+    static func pendingTexts(reduceMotion: Bool, ghosted: Bool = false) -> AnyTransition {
+        let pulled = pulledIn(by: pendingTextPullOffset, reduceMotion: reduceMotion)
+        // A copy under the shader makes the way out (``ShaderSuctionView``).
+        return ghosted && !reduceMotion ? .asymmetric(insertion: pulled, removal: .identity) : pulled
     }
 
-    /// "Open wallet": the same, from farther away.
+    /// "Open wallet" takes no part in that: it fades where it stands, out
+    /// ahead of the texts and back in with them on a retry. With Reduce
+    /// Motion it is gone at once.
     static func openWalletButton(reduceMotion: Bool) -> AnyTransition {
-        pulledIn(by: openWalletPullOffset, reduceMotion: reduceMotion)
+        let shown = AnyTransition.opacity.animation(
+            .easeOut(duration: pendingTextFadeDuration).delay(returnDelay))
+        guard !reduceMotion else { return .asymmetric(insertion: shown, removal: .identity) }
+        let hidden = AnyTransition.opacity.animation(.easeOut(duration: openWalletFadeDuration))
+        return .asymmetric(insertion: shown, removal: hidden)
     }
 
     private static func pulledIn(by offset: CGFloat, reduceMotion: Bool) -> AnyTransition {
@@ -177,6 +193,47 @@ enum Suction {
     static let lead: Double = 1.6
     /// The view has lost this part of its width by the time it is gone.
     static let narrowing: CGFloat = 0.8
+    /// Through the shader, the content also swirls round the point: by this
+    /// angle at the point itself, less the farther from it.
+    static let twist: Double = 1.2
+    static let swirlRadius: CGFloat = 46
+    /// How far outside the content the shader draws, besides the way up:
+    /// the content goes round the point.
+    static let shaderMargin: CGFloat = 200
+
+    /// The package's compiled shaders. An Xcode build has them; a build with
+    /// `swift build` does not compile Metal sources, and strips are used.
+    @available(iOS 17.0, macOS 14.0, *)
+    static let shaderLibrary: ShaderLibrary? = {
+        Bundle.module.url(forResource: "default", withExtension: "metallib") == nil
+            ? nil : ShaderLibrary.bundle(.module)
+    }()
+
+    /// Whether the shader draws the suction here.
+    static var usesShader: Bool {
+        if #available(iOS 17.0, macOS 14.0, *) { return shaderLibrary != nil }
+        return false
+    }
+
+    @available(iOS 17.0, macOS 14.0, *)
+    static func shader(_ library: ShaderLibrary, lift: CGFloat, progress: Double, turn: Double = 0) -> Shader {
+        library.tcSuction(
+            .boundingRect,
+            .float(lift),
+            .float(progress),
+            .float(lead),
+            .float(narrowing),
+            .float(twist),
+            .float(swirlRadius),
+            .float(turn))
+    }
+
+    /// The way made after this part of its time: slow to leave, then faster.
+    static func eased(_ time: Double) -> Double {
+        let t = min(1, max(0, time))
+        return t * t
+    }
+
     /// The widest a strip may be, and the most strips a view is cut into.
     static let stripWidth: CGFloat = 5
     static let maxStrips = 56
@@ -251,6 +308,53 @@ struct SuctionModifier: ViewModifier, Animatable {
         }
         // Each frame is drawn as computed: `progress` is what is animated.
         .transaction { $0.animation = nil }
+    }
+}
+
+/// A copy of a view on its way into the point, drawn through the `tcSuction`
+/// shader: bent pixel by pixel, and swirling as it nears the point. It times
+/// itself from `start`, since a view under a layer effect is not animated
+/// out by a transition.
+@available(iOS 17.0, macOS 14.0, *)
+struct ShaderSuctionView<Content: View>: View {
+    let start: Date
+    let duration: TimeInterval
+    /// Where the point is: this far from the content's top.
+    let lift: CGFloat
+    /// The content goes round the point with the icon's own winding down:
+    /// by this angle, in degrees, clockwise, over `turnDuration` on `turnCurve`.
+    var turn: Double = 0
+    var turnDuration: TimeInterval = 1
+    var turnCurve: UnitCurve = .linear
+    let library: ShaderLibrary
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let elapsed = timeline.date.timeIntervalSince(start)
+            let way = Suction.eased(elapsed / duration)
+            let turned = turn * .pi / 180 * turnCurve.value(at: min(1, max(0, elapsed / turnDuration)))
+            content.layerEffect(
+                Suction.shader(library, lift: lift, progress: way, turn: turned),
+                // The effect reaches outside the content: up to the point, and round it.
+                maxSampleOffset: CGSize(width: Suction.shaderMargin, height: -lift + Suction.shaderMargin))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A speck under the suction shader, so that the shader is compiled when the
+/// sheet shows and not in the middle of the texts' way out.
+struct SuctionWarmUp: View {
+    var body: some View {
+        if #available(iOS 17.0, macOS 14.0, *), let library = Suction.shaderLibrary {
+            Color.black.opacity(0.01)
+                .frame(width: 1, height: 1)
+                .layerEffect(Suction.shader(library, lift: -1, progress: 0.5), maxSampleOffset: .zero)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }
 
