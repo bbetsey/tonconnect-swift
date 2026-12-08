@@ -23,6 +23,16 @@ forgotten dependency should be a compile error, not a crash in front of a user.
 - ``WalletPickerSheet``
 - ``WalletPickerPreferences``
 
+### The look
+
+On iOS and macOS 26 and later the views draw the system's Liquid Glass, on
+earlier systems the classic look of `@tonconnect/ui`. `tonConnectLook(_:)` on
+the app's root asks for the classic look on every system. It goes after
+`tonConnectOperationSheet(_:)`; applied before it, it does not reach the
+operation sheet.
+
+- ``TonConnectLook``
+
 ### The wallet registry
 
 The wallets the picker offers: the registry's disk cache or the snapshot bundled

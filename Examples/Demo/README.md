@@ -30,7 +30,9 @@ here before a consumer ever sees a release.
   wallets registry, the network, and `TonConnectButton`, which now shows the
   address with a menu to copy it or disconnect.
 - `Playground.swift` — the wallet picker's option, `WalletPickerPreferences`:
-  "Compact picker" (`isCompact`); in debug builds, the outcome previews below.
+  "Compact picker" (`isCompact`); on iOS 26 and later, "Classic look", which
+  `ContentView` applies at the root with `tonConnectLook(_:)`; in debug builds,
+  the outcome previews below.
 - `Previews.swift` — a toy engine written against the public `TonConnectEngine`
   protocol. The previews never import a real engine, which doubles as proof that
   the protocol is enough to build against.

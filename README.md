@@ -121,6 +121,17 @@ TonConnectButton(tonConnect,
 `WalletPickerSheet(tonConnect:preferences:)` takes the same option when you
 present the picker yourself.
 
+On iOS 26 and later the button, the picker and the operation sheet draw the
+system's Liquid Glass. To keep the classic look of `@tonconnect/ui` there as
+well, set it on the app's root, after `tonConnectOperationSheet(_:)` — applied
+before it, it does not reach the operation sheet:
+
+```swift
+ContentView()
+    .tonConnectOperationSheet(tonConnect)
+    .tonConnectLook(.classic)
+```
+
 `TonConnect` is an `ObservableObject`: `state`, `account`, `operation` and
 `connectLink` drive your own views just as well. For a QR of your own,
 `connectWithQR(items:)` from `TonConnectUI` subscribes to the bridge of every

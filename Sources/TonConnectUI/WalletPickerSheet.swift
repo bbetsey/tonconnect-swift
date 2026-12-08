@@ -41,6 +41,8 @@ public struct WalletPickerSheet: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    /// Liquid Glass or the classic look (`View.tonConnectLook(_:)`).
+    @Environment(\.tcSurfaceLook) private var surfaceLook
 
     @State private var screen: Screen = .home
     @State private var connectionFailed = false
@@ -424,7 +426,7 @@ public struct WalletPickerSheet: View {
     private static let headerButtonSize: CGFloat = 44
 
     /// Header circle button (upstream `IconButtonStyled`): a 22pt icon on a
-    /// 44pt circle, in the text colour; Liquid Glass on iOS 26+, a chip before.
+    /// 44pt circle, in the text colour; Liquid Glass, or a chip in the classic look.
     /// `label` is its accessibility label.
     private func headerIconButton(_ glyph: TCGlyph, label: String,
                                   action: @escaping () -> Void) -> some View {
@@ -574,7 +576,7 @@ public struct WalletPickerSheet: View {
                 let size = CGFloat(20 - 2 * index)
                 walletIcon(wallet, size: size)
                     .padding(2)
-                    .background(TCPalette.toggleIconRing(colorScheme),
+                    .background(TCPalette.toggleIconRing(surfaceLook, colorScheme),
                                 in: RoundedRectangle(cornerRadius: (size * 0.3).rounded() + 2))
                     .zIndex(Double(thumbnails.count - index))
             }
@@ -769,7 +771,7 @@ public struct WalletPickerSheet: View {
                  ? (connectionDeclined ? "Connection declined" : "Connection failed")
                  : "Continue in \(wallet.displayName)…")
                 .font(.body)
-                .foregroundStyle(connectionFailed ? AnyShapeStyle(.primary) : TCPalette.secondaryText(colorScheme))
+                .foregroundStyle(connectionFailed ? AnyShapeStyle(.primary) : TCPalette.secondaryText(surfaceLook, colorScheme))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 8) // 24pt from the sheet's sides, with the screen's 16
                 .padding(.bottom, 20)
@@ -954,9 +956,10 @@ public struct WalletPickerSheet: View {
 
     /// What the home indicator covers at the sheet's bottom: the larger of the
     /// window's bottom inset, where the sheet meets the screen's edge (before
-    /// iOS 26, or in landscape), and the sheet's own bottom safe area.
+    /// iOS 26, or in landscape), and the sheet's own bottom safe area. The
+    /// system places the sheet by its version, whatever the look.
     private var homeIndicatorInset: CGFloat {
-        let isEdgeAttached = SurfaceLook.current == .classic || isLandscapeSheet
+        let isEdgeAttached = !SurfaceLook.systemHasLiquidGlass || isLandscapeSheet
         let attachedInset = isEdgeAttached ? windowBottomInset : 0
         return max(attachedInset, sheetMetrics.bottomSafeArea)
     }

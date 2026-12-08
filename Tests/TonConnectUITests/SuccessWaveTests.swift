@@ -21,13 +21,18 @@ struct SuccessWaveTests {
 
     // MARK: - timings
 
-    @Test func testWaveStartsWhenTheIconArrivesAndEndsBeforeTheSheetDismissesItself() {
+    @Test func testWaveStartsWhenTheIconArrivesAndItsGlowOutlastsTheSheetDismissingItself() throws {
         #expect(SuccessWave.delay == SuccessMorph.gatherDuration)
         #expect(SuccessWave.travelDuration == 0.6)
-        #expect(SuccessWave.glowFadeDuration == 0.4)
-        #expect(isClose(SuccessWave.duration, 1.3))
-        // The sheet clears a success 1.8s after it appears.
-        #expect(SuccessWave.duration <= 1.8 - 0.4)
+        #expect(SuccessWave.glowFadeDuration == 1.25)
+        #expect(isClose(SuccessWave.duration, 2.15))
+        // The sheet clears a success 1.8s after it appears: the ring has
+        // landed by then and part of the glow is still there.
+        #expect(SuccessWave.delay + SuccessWave.travelDuration < 1.8)
+        let leaving = try #require(SuccessWave.frame(at: 1.8, from: start, reach: reach))
+        #expect(leaving.waveOpacity == 0)
+        #expect(leaving.glowOpacity > 0.2)
+        #expect(leaving.glowOpacity < 0.4)
     }
 
     // MARK: - the morph's phases
@@ -36,12 +41,15 @@ struct SuccessWaveTests {
         #expect(SuccessMorph.gatherDuration == 0.3)
         // The pending texts are gone before the icon arrives.
         #expect(SuccessMorph.pendingTextFadeDuration < SuccessMorph.gatherDuration)
-        // The picture starts dissolving and the checkmark starts while the icon travels.
+        // The picture starts dissolving while the icon travels; an outcome's
+        // glyph shows once the wave has left, and a success's checkmark once
+        // the disc has burst out.
         #expect(SuccessMorph.fillDelay > 0)
         #expect(SuccessMorph.fillDelay < SuccessMorph.gatherDuration)
-        #expect(SuccessMorph.checkmarkDelay >= SuccessMorph.fillDelay)
-        #expect(SuccessMorph.checkmarkDelay < SuccessMorph.gatherDuration)
-        #expect(isClose(SuccessMorph.morphEnd, 0.4))
+        #expect(SuccessMorph.checkmarkDelay == SuccessMorph.waveDelay)
+        #expect(isClose(SuccessMorph.successCheckmarkDelay,
+                        SuccessMorph.waveDelay + SuccessMorph.exhaleRiseDuration))
+        #expect(isClose(SuccessMorph.morphEnd, 0.61))
         // The wave and the haptic leave as the icon arrives.
         #expect(SuccessMorph.waveDelay == SuccessMorph.gatherDuration)
         #expect(SuccessMorph.hapticDelay(reduceMotion: false) == SuccessMorph.waveDelay)
@@ -53,10 +61,10 @@ struct SuccessWaveTests {
 
     // MARK: - inhale and exhale
 
-    @Test func testBadgeIsSqueezedUntilTheWaveLeavesThenSwellsAndSettles() {
+    @Test func testBadgeWindsDownUntilTheWaveLeavesThenBurstsOutAndSettles() {
         #expect(SuccessMorph.badgeScaleTarget(at: -0.1) == 1)
-        #expect(SuccessMorph.badgeScaleTarget(at: 0) == SuccessMorph.inhaleScale)
-        #expect(SuccessMorph.badgeScaleTarget(at: SuccessMorph.waveDelay - 0.01) == SuccessMorph.inhaleScale)
+        #expect(SuccessMorph.badgeScaleTarget(at: 0) == SuccessMorph.collapseScale)
+        #expect(SuccessMorph.badgeScaleTarget(at: SuccessMorph.waveDelay - 0.01) == SuccessMorph.collapseScale)
         #expect(SuccessMorph.badgeScaleTarget(at: SuccessMorph.waveDelay) == SuccessMorph.exhaleScale)
         let settling = SuccessMorph.waveDelay + SuccessMorph.exhaleRiseDuration
         #expect(SuccessMorph.badgeScaleTarget(at: settling - 0.01) == SuccessMorph.exhaleScale)
@@ -74,15 +82,45 @@ struct SuccessWaveTests {
         #expect(SuccessMorph.exhaleEnd < SuccessWave.duration)
     }
 
+    @Test func testSuccessWindsDownToASmallGreenDiscInOneWholeTurn() {
+        // Small, but still a disc and not a point.
+        #expect(SuccessMorph.collapseScale < 0.35)
+        #expect(SuccessMorph.collapseScale >= 0.2)
+        // A whole turn leaves the disc upright for its checkmark.
+        #expect(SuccessMorph.collapseTurn.truncatingRemainder(dividingBy: 360) == 0)
+        // The picture has turned green by the time the disc bursts out.
+        #expect(isClose(SuccessMorph.successFillDelay + SuccessMorph.successFillDuration, SuccessMorph.waveDelay))
+    }
+
     @Test func testPendingTextsAreDrawnUpTowardsTheIconAndTheTitleComesOutDownwards() {
         #expect(SuccessMorph.pullInScale < 1)
         #expect(SuccessMorph.pendingTextPullOffset < 0)
-        // The button is farther from the icon than the texts are.
-        #expect(SuccessMorph.openWalletPullOffset < SuccessMorph.pendingTextPullOffset)
+        // The button is gone before the texts reach the icon.
+        #expect(SuccessMorph.openWalletFadeDuration < SuccessMorph.pendingTextFadeDuration)
         #expect(SuccessMorph.pendingTextFadeDuration <= SuccessMorph.gatherDuration)
         // The title starts nearer the badge and smaller, and ends in its place.
         #expect(SuccessMorph.titleEmergeOffset < 0)
         #expect(SuccessMorph.titleEmergeScale < 1)
+    }
+
+    @Test func testSuctionTakesTheEndsOfAViewAheadOfItsMiddle() {
+        // The middle goes at the view's own pace, the ends ahead of it.
+        #expect(Suction.localProgress(0.3, distance: 0) == 0.3)
+        #expect(Suction.localProgress(0.3, distance: 1) > Suction.localProgress(0.3, distance: 0.5))
+        #expect(Suction.localProgress(0.3, distance: 0.5) > 0.3)
+        // Nothing is ahead at rest, nothing goes past the point, all of it arrives.
+        #expect(Suction.localProgress(0, distance: 1) == 0)
+        #expect(Suction.localProgress(0.9, distance: 1) == 1)
+        #expect(Suction.localProgress(1, distance: 0) == 1)
+        // A strip is whole at rest and gone on arrival.
+        #expect(Suction.opacity(localProgress: 0) == 1)
+        #expect(Suction.opacity(localProgress: 1) == 0)
+    }
+
+    @Test func testSuctionCutsAViewIntoABoundedNumberOfStrips() {
+        #expect(Suction.stripCount(width: 0) == 1)
+        #expect(Suction.stripCount(width: 12) == 3)
+        #expect(Suction.stripCount(width: 10_000) == Suction.maxStrips)
     }
 
     @Test func testReduceMotionDropsTheTravelAndTheHapticDelay() {
@@ -141,8 +179,7 @@ struct SuccessWaveTests {
         #expect(SuccessDots.placement(of: dot, at: 0) == nil)
         #expect(SuccessDots.placement(of: dot, at: SuccessDots.gatherStart - 0.001) == nil)
         #expect(SuccessDots.placement(of: dot, at: SuccessDots.end) == nil)
-        #expect(isClose(SuccessDots.end, SuccessWave.duration + SuccessDots.lingerDuration))
-        #expect(SuccessDots.end < 1.8)
+        #expect(isClose(SuccessDots.end, SuccessWave.duration))
         #expect(SuccessDots.scatterStart == SuccessMorph.waveDelay)
     }
 

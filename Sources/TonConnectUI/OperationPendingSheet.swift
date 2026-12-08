@@ -53,6 +53,12 @@ private extension OperationState {
     }
 }
 
+/// The success wave's start in the sheet's coordinates.
+private struct SuccessWavePlace: Equatable {
+    var center: CGPoint
+    var startRadius: CGFloat
+}
+
 private struct OperationSheet: View {
     @ObservedObject var tonConnect: TonConnect
     @StateObject private var loader = WalletsListLoader()
@@ -64,6 +70,11 @@ private struct OperationSheet: View {
     @State private var jumpedForOperation: OperationState?
     /// Where the badge stood while the operation was pending, in the sheet's coordinates.
     @State private var waitingBadgeCenter: CGPoint?
+    /// Where the success wave left from, kept so that it goes on fading while
+    /// the sheet leaves.
+    @State private var leavingWave: SuccessWavePlace?
+    /// When that wave started.
+    @State private var waveStart: Date?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -107,7 +118,7 @@ private struct OperationSheet: View {
                 }
                 .tcPressScale(PressScale.smallButton)
                 .padding(.bottom, 24)
-                // It is drawn towards the icon with the pending texts.
+                // It fades where it stands, both ways.
                 .transition(SuccessMorph.openWalletButton(reduceMotion: reduceMotion))
             }
         }
@@ -137,10 +148,11 @@ private struct OperationSheet: View {
         .overlayPreferenceValue(SuccessWaveOriginKey.self) { origin in
             GeometryReader { proxy in
                 let center = origin.map { proxy[$0.center] }
+                let wave = successWave(origin: origin, center: center)
                 ZStack {
-                    if case .success = tonConnect.operation, !reduceMotion, let origin, let center {
-                        SuccessWaveView(center: center, waitingCenter: waitingBadgeCenter ?? center,
-                                        startRadius: origin.startRadius)
+                    if !reduceMotion, let wave {
+                        SuccessWaveView(center: wave.center, waitingCenter: waitingBadgeCenter ?? wave.center,
+                                        startRadius: wave.startRadius, startedAt: waveStart)
                     }
                     // The other outcomes have their dots and, for a wallet
                     // error, a pulse, but no wave.
@@ -153,11 +165,13 @@ private struct OperationSheet: View {
                     }
                     if case .pending = tonConnect.operation, !reduceMotion, let center {
                         SuccessWaveWarmUpView(center: center)
+                        SuctionWarmUp()
                     }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .onAppear { noteWaitingBadge(at: center) }
                 .onChange(of: center) { noteWaitingBadge(at: $0) }
+                .onChange(of: wave) { noteLeavingWave($0) }
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -190,15 +204,33 @@ private struct OperationSheet: View {
                     openWalletLink(link, fallback: openURL)
                 }
             case .success:
-                // Auto-dismiss on success: the morph (SuccessMorph) and the wave
-                // (SuccessWave.duration, 1.3s) both end before it, and so does the
-                // last of the dots (SuccessDots.end, 1.65s).
+                // Auto-dismiss on success: the morph (SuccessMorph) ends before
+                // it; the wave's glow and the last dots are still fading and
+                // leave with the sheet.
                 try? await Task.sleep(nanoseconds: 1_800_000_000)
                 tonConnect.clearOperation()
             default:
                 break // declined/network wait for an explicit user action
             }
         }
+    }
+
+    /// The wave's place in the sheet: the badge's while the success shows,
+    /// the last one noted once the operation is cleared and the sheet leaves.
+    private func successWave(origin: SuccessWaveOrigin?, center: CGPoint?) -> SuccessWavePlace? {
+        switch tonConnect.operation {
+        case .success:
+            guard let origin, let center else { return leavingWave }
+            return SuccessWavePlace(center: center, startRadius: origin.startRadius)
+        case nil: return leavingWave
+        default: return nil
+        }
+    }
+
+    private func noteLeavingWave(_ wave: SuccessWavePlace?) {
+        guard tonConnect.operation != nil else { return }
+        leavingWave = wave
+        if wave == nil { waveStart = nil } else if waveStart == nil { waveStart = Date() }
     }
 
     private func noteWaitingBadge(at center: CGPoint?) {
@@ -250,18 +282,25 @@ private struct OperationProgressView: View {
     let onClose: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The inhale and the exhale: squeezed on the way, then swollen for a
-    /// moment on a success (``SuccessMorph/badgeScaleTarget(at:)``) or simply
-    /// let go on the other outcomes.
+    /// The inhale and the exhale: squeezed on the way and simply let go, or
+    /// on a success wound down to a small disc that bursts out
+    /// (``SuccessMorph/badgeScaleTarget(at:)``).
     @State private var badgeScale: CGFloat = 1
+    /// The clockwise turn of a success's winding down, in degrees.
+    @State private var badgeTurn: Double = 0
     /// The wallet error's shudder, 0...1 (``OutcomeMotion/shakeOffset(progress:)``).
     @State private var shake: CGFloat = 0
+    /// The pending title as it last was, and when its copy set off into the
+    /// icon; `nil` when nothing is on its way.
+    @State private var lastPendingTitle = ""
+    @State private var suctionStart: Date?
 
     var body: some View {
         VStack(spacing: 0) {
             // In a stack of its own, so that the spinner giving way to the
             // icon once the wallets list loads keeps its own plain fade.
             ZStack { badge }
+                .rotationEffect(.degrees(badgeTurn))
                 .scaleEffect(badgeScale)
                 .modifier(ShakeEffect(progress: shake))
                 .anchorPreference(key: SuccessWaveOriginKey.self, value: .center) { center in
@@ -280,25 +319,42 @@ private struct OperationProgressView: View {
         // placed by this view's leading edge, and would slide sideways if the
         // view narrowed to the result's shorter title.
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .top) { suckedTexts }
+        .onChange(of: pendingTitle) { title in
+            if outcome == nil { lastPendingTitle = title }
+        }
         .task(id: outcome) {
             guard let outcome else {
                 // Pending, or pending again after a retry.
+                lastPendingTitle = pendingTitle
+                suctionStart = nil
                 shake = 0
+                badgeTurn = 0
                 withAnimation(reduceMotion ? nil : SuccessMorph.inhale) { badgeScale = 1 }
                 return
             }
             let moves = !reduceMotion
-            if moves {
+            if moves, Suction.usesShader, !lastPendingTitle.isEmpty { suctionStart = Date() }
+            if moves, outcome == .success {
+                withAnimation(SuccessMorph.collapse) {
+                    badgeScale = SuccessMorph.collapseScale
+                    badgeTurn = SuccessMorph.collapseTurn
+                }
+            } else if moves {
                 withAnimation(SuccessMorph.inhale) { badgeScale = SuccessMorph.inhaleScale }
             }
             // The haptic and what the badge does next land together, where
             // the success's wave leaves.
             try? await Task.sleep(for: .seconds(SuccessMorph.hapticDelay(reduceMotion: reduceMotion)))
             guard !Task.isCancelled else { return }
+            // The texts' copy has gone into the icon by now.
+            suctionStart = nil
             notifyHaptic(Self.haptic(for: outcome))
             guard moves else { return }
             switch outcome {
             case .success:
+                // A whole turn: the disc is upright again for its checkmark.
+                badgeTurn = 0
                 withAnimation(SuccessMorph.exhaleRise) { badgeScale = SuccessMorph.exhaleScale }
                 try? await Task.sleep(for: .seconds(SuccessMorph.exhaleRiseDuration))
                 guard !Task.isCancelled else { return }
@@ -323,20 +379,49 @@ private struct OperationProgressView: View {
         }
     }
 
+    private func pendingTexts(title: String) -> some View {
+        VStack(spacing: 0) {
+            Text(title)
+                .font(.title3.weight(.bold))
+                .multilineTextAlignment(.center)
+            Text("It will only take a moment.")
+                .font(.subheadline)
+                .tcSecondaryText()
+                .padding(.top, 4)
+        }
+    }
+
+    /// The pending texts' copy on its way into the icon, where the shader
+    /// draws it: under the badge, as the texts stood, and moving with it.
+    @ViewBuilder
+    private var suckedTexts: some View {
+        if #available(iOS 17.0, macOS 14.0, *), let library = Suction.shaderLibrary,
+           let suctionStart, outcome != nil {
+            let side = WalletStatusIconMetrics.boxSize
+            // On a success the texts go round the icon as it winds down.
+            let winds = outcome == .success
+            ShaderSuctionView(start: suctionStart,
+                              duration: winds ? SuccessMorph.gatherDuration : SuccessMorph.pendingTextFadeDuration,
+                              lift: -(badgeGap + side / 2),
+                              turn: winds ? SuccessMorph.collapseTurn : 0,
+                              turnDuration: SuccessMorph.gatherDuration,
+                              turnCurve: SuccessMorph.collapseCurve,
+                              library: library) {
+                pendingTexts(title: lastPendingTitle)
+                    // Its own height: the overlay offers what is left under the badge.
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, side + badgeGap)
+            .transition(.identity)
+        }
+    }
+
     @ViewBuilder
     private var texts: some View {
         switch outcome {
         case nil:
-            VStack(spacing: 0) {
-                Text(pendingTitle)
-                    .font(.title3.weight(.bold))
-                    .multilineTextAlignment(.center)
-                Text("It will only take a moment.")
-                    .font(.subheadline)
-                    .tcSecondaryText()
-                    .padding(.top, 4)
-            }
-            .transition(SuccessMorph.pendingTexts(reduceMotion: reduceMotion))
+            pendingTexts(title: pendingTitle)
+            .transition(SuccessMorph.pendingTexts(reduceMotion: reduceMotion, ghosted: Suction.usesShader))
         case .success:
             Text(kind == .signData ? "Data signed" : "Transaction sent")
                 .font(.title3.weight(.bold))

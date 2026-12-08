@@ -10,8 +10,8 @@ import SwiftUI
 /// of them the icon's own shape rounds off into a circle, a little smaller,
 /// and the picture dissolves into a fill
 /// with a white glyph (``SuccessMorph``); the ring becomes round with it.
-/// `success`: green with a checkmark, the lit part closing into a whole
-/// green ring. `declined`: grey with a cross, the ring opening and
+/// `success`: green with a checkmark and no ring, which fades as the icon
+/// sets off. `declined`: grey with a cross, the ring opening and
 /// dissolving. `walletError`: red with an exclamation mark in a red ring.
 /// `networkProblem`: orange with a no-connection glyph, the ring broken into
 /// dashes. The view keeps its identity between `waiting` and a result, so it
@@ -75,7 +75,7 @@ struct WalletStatusIcon<Icon: View>: View {
                 .trim(from: 0, to: status == .success ? 1 : 0)
                 .stroke(.white, style: StrokeStyle(lineWidth: Metrics.checkmarkStroke, lineCap: .round, lineJoin: .round))
                 .frame(width: Metrics.checkmarkSize.width, height: Metrics.checkmarkSize.height)
-                .animation(SuccessMorph.checkmark, value: result)
+                .animation(SuccessMorph.successCheckmark, value: result)
             CrossShape()
                 .trim(from: 0, to: status == .declined ? 1 : 0)
                 .stroke(.white, style: StrokeStyle(lineWidth: Metrics.checkmarkStroke, lineCap: .round))
@@ -89,7 +89,7 @@ struct WalletStatusIcon<Icon: View>: View {
     private func fill(for result: Status) -> some View {
         Self.color(for: result)
             .opacity(status == result ? 1 : 0)
-            .animation(SuccessMorph.fill, value: self.result)
+            .animation(SuccessMorph.fill(for: self.result), value: self.result)
     }
 
     private func symbol(_ name: String, for result: Status) -> some View {
@@ -124,6 +124,9 @@ struct WalletStatusIcon<Icon: View>: View {
         .frame(width: Metrics.ringSize, height: Metrics.ringSize)
         .shadow(color: ringGlowColor, radius: 3)
         .animation(SuccessMorph.ring, value: result)
+        // A success's ring fades as the icon sets off: the disc has no outline.
+        .opacity(status == .success ? 0 : 1)
+        .animation(SuccessMorph.ringRelease(for: status), value: result)
         .frame(width: Metrics.boxSize, height: Metrics.boxSize)
         .mask(cutOut(center: Metrics.badgeCenter, side: Metrics.boxSize))
     }

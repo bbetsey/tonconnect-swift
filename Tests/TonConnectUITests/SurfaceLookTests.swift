@@ -2,8 +2,9 @@ import SwiftUI
 import Testing
 @testable import TonConnectUI
 
-/// The colours each look puts on the sheets: `@tonconnect/ui`'s for the
-/// classic look (systems before 26), the system's — `nil` — for Liquid Glass.
+/// The colours each look puts on the sheets — `@tonconnect/ui`'s for the
+/// classic look, the system's (`nil`) for Liquid Glass — and how the look is
+/// chosen from the app's `TonConnectLook` and the system.
 struct SurfaceLookTests {
 
     // MARK: - classic: upstream's colours
@@ -35,11 +36,33 @@ struct SurfaceLookTests {
 
     // MARK: - the decision
 
-    @Test func testCurrentLookFollowsTheSystemVersion() {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            #expect(SurfaceLook.current == .liquidGlass)
-        } else {
-            #expect(SurfaceLook.current == .classic)
-        }
+    @Test func testClassicLookIsClassicWithOrWithoutLiquidGlass() {
+        #expect(SurfaceLook.resolve(.classic, systemHasLiquidGlass: true) == .classic)
+        #expect(SurfaceLook.resolve(.classic, systemHasLiquidGlass: false) == .classic)
+    }
+
+    @Test func testLiquidGlassLookIsLiquidGlassWhereTheSystemHasIt() {
+        #expect(SurfaceLook.resolve(.liquidGlass, systemHasLiquidGlass: true) == .liquidGlass)
+    }
+
+    @Test func testLiquidGlassLookIsClassicWhereTheSystemLacksLiquidGlass() {
+        #expect(SurfaceLook.resolve(.liquidGlass, systemHasLiquidGlass: false) == .classic)
+    }
+
+    // MARK: - the environment
+
+    @Test func testEnvironmentLookDefaultsToLiquidGlass() {
+        #expect(EnvironmentValues().tonConnectLook == .liquidGlass)
+    }
+
+    @Test func testEnvironmentSurfaceLookFollowsTheSystemByDefault() {
+        let expected = SurfaceLook.resolve(.liquidGlass, systemHasLiquidGlass: SurfaceLook.systemHasLiquidGlass)
+        #expect(EnvironmentValues().tcSurfaceLook == expected)
+    }
+
+    @Test func testEnvironmentSurfaceLookIsClassicWhenTheAppAsksForClassic() {
+        var environment = EnvironmentValues()
+        environment.tonConnectLook = .classic
+        #expect(environment.tcSurfaceLook == .classic)
     }
 }
