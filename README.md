@@ -132,6 +132,17 @@ ContentView()
     .tonConnectLook(.classic)
 ```
 
+The operation sheet shows an outcome the way `@tonconnect/ui` does: the badge
+and the title change in place. The package also has an animation of its own —
+the pending texts are drawn into the wallet's icon, and a success sends a green
+wave across the sheet. It is off unless you ask for it, in the same place:
+
+```swift
+ContentView()
+    .tonConnectOperationSheet(tonConnect)
+    .tonConnectOutcomeAnimation(.expressive)
+```
+
 `TonConnect` is an `ObservableObject`: `state`, `account`, `operation` and
 `connectLink` drive your own views just as well. For a QR of your own,
 `connectWithQR(items:)` from `TonConnectUI` subscribes to the bridge of every

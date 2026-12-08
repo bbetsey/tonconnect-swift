@@ -9,6 +9,7 @@ struct ContentView: View {
     @EnvironmentObject var tonConnect: TonConnect
     @AppStorage("pickerIsCompact") private var pickerIsCompact = false
     @AppStorage("classicLook") private var classicLook = false
+    @AppStorage("expressiveOutcomes") private var expressiveOutcomes = true
     @StateObject private var results = ResultsLog()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -40,6 +41,7 @@ struct ContentView: View {
         .tonConnectOperationSheet(tonConnect)
         // After the operation sheet, so the sheet's content gets it too.
         .tonConnectLook(classicLook ? .classic : .liquidGlass)
+        .tonConnectOutcomeAnimation(expressiveOutcomes ? .expressive : .plain)
         .onChange(of: tonConnect.account == nil) { disconnected in
             if disconnected { results.clear() }
         }

@@ -33,6 +33,15 @@ operation sheet.
 
 - ``TonConnectLook``
 
+### The operation sheet's outcomes
+
+The operation sheet shows an outcome as `@tonconnect/ui` does: the badge and
+the title change in place. `tonConnectOutcomeAnimation(_:)` with `.expressive`
+turns on the package's own animation instead. It goes on the app's root, after
+`tonConnectOperationSheet(_:)`.
+
+- ``TonConnectOutcomeAnimation``
+
 ### The wallet registry
 
 The wallets the picker offers: the registry's disk cache or the snapshot bundled

@@ -377,6 +377,63 @@ extension EnvironmentValues {
     }
 }
 
+// MARK: - the operation sheet's motion
+
+/// How the operation sheet shows an outcome: a success, a decline, a wallet
+/// error or a lost connection. Set it with `tonConnectOutcomeAnimation(_:)`.
+public enum TonConnectOutcomeAnimation: Sendable {
+    /// As in `@tonconnect/ui`: the badge and the title change in place with a
+    /// short fade. The default.
+    case plain
+    /// The package's own animation: the pending texts are drawn into the
+    /// wallet's icon, the icon travels and turns into the outcome's badge, and
+    /// a success sends a green wave across the sheet. With Reduce Motion on
+    /// the sheet stays plain.
+    case expressive
+}
+
+public extension View {
+    /// Sets how the operation sheet inside this view shows an outcome.
+    ///
+    /// Like `tonConnectLook(_:)`, it is read from the SwiftUI environment:
+    /// apply it to the app's root, after `tonConnectOperationSheet(_:)`.
+    ///
+    /// ```swift
+    /// ContentView()
+    ///     .tonConnectOperationSheet(tonConnect)
+    ///     .tonConnectOutcomeAnimation(.expressive)
+    /// ```
+    ///
+    /// - Parameter animation: ``TonConnectOutcomeAnimation/plain`` unless set.
+    func tonConnectOutcomeAnimation(_ animation: TonConnectOutcomeAnimation) -> some View {
+        environment(\.tonConnectOutcomeAnimation, animation)
+    }
+}
+
+private struct TonConnectOutcomeAnimationKey: EnvironmentKey {
+    static let defaultValue: TonConnectOutcomeAnimation = .plain
+}
+
+extension EnvironmentValues {
+    /// What the app asked for (`View.tonConnectOutcomeAnimation(_:)`).
+    var tonConnectOutcomeAnimation: TonConnectOutcomeAnimation {
+        get { self[TonConnectOutcomeAnimationKey.self] }
+        set { self[TonConnectOutcomeAnimationKey.self] = newValue }
+    }
+
+    /// Whether the operation sheet shows its outcomes plainly: the app's
+    /// choice, or Reduce Motion whatever the app chose.
+    var tcPlainOutcome: Bool {
+        OutcomeMotionChoice.isPlain(tonConnectOutcomeAnimation, reduceMotion: accessibilityReduceMotion)
+    }
+}
+
+enum OutcomeMotionChoice {
+    static func isPlain(_ animation: TonConnectOutcomeAnimation, reduceMotion: Bool) -> Bool {
+        reduceMotion || animation == .plain
+    }
+}
+
 /// Which look the surfaces have: the system's Liquid Glass, or the classic
 /// look of `@tonconnect/ui`. Liquid Glass only exists on iOS and macOS 26 and
 /// later.
