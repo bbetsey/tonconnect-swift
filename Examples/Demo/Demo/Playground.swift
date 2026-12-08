@@ -5,9 +5,11 @@ import TonConnectUI
 /// Options for the package's UI, and — in debug builds — the operation sheet's
 /// outcomes on demand, without a wallet.
 struct Playground: View {
-    // The picker's option and the look, remembered across launches.
+    // The picker's option, the look and the outcome animation, remembered
+    // across launches.
     @AppStorage("pickerIsCompact") private var pickerIsCompact = false
     @AppStorage("classicLook") private var classicLook = false
+    @AppStorage("expressiveOutcomes") private var expressiveOutcomes = true
 
     var body: some View {
         DemoCard(title: "Playground") {
@@ -16,6 +18,7 @@ struct Playground: View {
             if #available(iOS 26.0, *) {
                 Toggle("Classic look", isOn: $classicLook)
             }
+            Toggle("Outcome animation", isOn: $expressiveOutcomes)
             #if DEBUG
             Divider()
             OutcomePreviews()

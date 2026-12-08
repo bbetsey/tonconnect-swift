@@ -65,4 +65,21 @@ struct SurfaceLookTests {
         environment.tonConnectLook = .classic
         #expect(environment.tcSurfaceLook == .classic)
     }
+
+    // MARK: - the outcome animation
+
+    @Test func testEnvironmentOutcomeAnimationDefaultsToPlain() {
+        #expect(EnvironmentValues().tonConnectOutcomeAnimation == .plain)
+        #expect(EnvironmentValues().tcPlainOutcome)
+    }
+
+    @Test func testExpressiveOutcomeAnimationMovesUnlessReduceMotionIsOn() {
+        #expect(!OutcomeMotionChoice.isPlain(.expressive, reduceMotion: false))
+        #expect(OutcomeMotionChoice.isPlain(.expressive, reduceMotion: true))
+    }
+
+    @Test func testPlainOutcomeAnimationIsPlainWithOrWithoutReduceMotion() {
+        #expect(OutcomeMotionChoice.isPlain(.plain, reduceMotion: false))
+        #expect(OutcomeMotionChoice.isPlain(.plain, reduceMotion: true))
+    }
 }

@@ -64,7 +64,8 @@ private struct OperationSheet: View {
     @StateObject private var loader = WalletsListLoader()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Outcomes are shown plainly: the app's choice, or Reduce Motion.
+    @Environment(\.tcPlainOutcome) private var reduceMotion
     /// The operation the wallet was already opened for: the wallet is opened at
     /// most once per operation, even when `.task(id:)` restarts.
     @State private var jumpedForOperation: OperationState?
@@ -281,7 +282,8 @@ private struct OperationProgressView: View {
     let onRetry: () -> Void
     let onClose: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Outcomes are shown plainly: the app's choice, or Reduce Motion.
+    @Environment(\.tcPlainOutcome) private var reduceMotion
     /// The inhale and the exhale: squeezed on the way and simply let go, or
     /// on a success wound down to a small disc that bursts out
     /// (``SuccessMorph/badgeScaleTarget(at:)``).

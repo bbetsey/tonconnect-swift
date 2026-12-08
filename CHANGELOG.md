@@ -55,6 +55,11 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   operation sheet the classic look on every system version. The views read it
   from the environment, so it goes on the app's root, after
   `tonConnectOperationSheet(_:)`.
+- `TonConnectOutcomeAnimation` and the `tonConnectOutcomeAnimation(_:)` view
+  modifier, set in the same place. `.plain`, the default, shows an outcome on
+  the operation sheet as `@tonconnect/ui` does: the badge and the title change
+  in place with a short fade. `.expressive` turns on the package's own
+  animation of the outcomes, described under Changed.
 
 ### Changed
 
@@ -184,8 +189,9 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   `connect` starts instead of on the first request after it; `connect` does not
   wait for the answer, and a request or restore still waits for it, as before.
 - A successful operation no longer swaps the pending screen for a separate
-  result with confetti. The wallet's icon on the operation sheet becomes the
-  result itself: the pending texts are sucked into the icon, their ends
+  result with confetti: the badge fades in at its place and the title
+  changes. With `tonConnectOutcomeAnimation(.expressive)` the wallet's icon
+  on the operation sheet becomes the result itself: the pending texts are sucked into the icon, their ends
   ahead of their middle so that they bend round it as they go, and turn
   round it with the icon (a Metal shader on iOS 17 and later; before that
   they are bent in strips and do not turn), "Open wallet" fades where it
@@ -210,10 +216,12 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   fires as the wave leaves. The dots are white on a dark sheet and deep
   green on a light one. A wallet the list does not know
   has its spinner turn into the badge the same way. With Reduce Motion on
-  nothing travels, nothing is squeezed and there are no dots and no wave: the
-  badge fades in at its place and the title changes.
+  the sheet stays plain whatever the app asked for: nothing travels, nothing
+  is squeezed and there are no dots and no wave.
 - The operation sheet's other outcomes follow the same scheme instead of
-  replacing the pending screen with a separate one: the pending texts are
+  replacing the pending screen with a separate one: the badge is replaced in
+  place and the text changes. With `tonConnectOutcomeAnimation(.expressive)`
+  the pending texts are
   drawn into the wallet's icon, the dots gather, and the icon rounds off into
   a circle of the outcome's colour with its own glyph. What follows differs,
   and the wave is kept for a success. Declined in the wallet: a grey circle
@@ -224,8 +232,8 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   lost connection: an orange circle with a no-connection glyph in a ring
   broken into dashes (it used to be red); "Retry" plays the change backwards
   into the pending screen rather than opening a new one. Every title, message,
-  button and haptic is as before. With Reduce Motion on the badge is replaced
-  in place and the text changes, with no dots, pulse or shake.
+  button and haptic is as before. With Reduce Motion on the sheet stays
+  plain, with no dots, pulse or shake.
 
 ### Removed
 
