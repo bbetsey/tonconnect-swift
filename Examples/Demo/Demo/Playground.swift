@@ -12,7 +12,7 @@ struct Playground: View {
     @AppStorage("expressiveOutcomes") private var expressiveOutcomes = true
 
     var body: some View {
-        DemoCard(title: "Playground") {
+        DemoCard(title: "Options") {
             Toggle("Compact picker", isOn: $pickerIsCompact)
             // Below iOS 26 the look is always classic.
             if #available(iOS 26.0, *) {
