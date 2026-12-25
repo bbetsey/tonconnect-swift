@@ -32,6 +32,9 @@ struct ActionsList: View {
     /// The operation started last: what the sheet's Retry repeats, and the
     /// title its outcome is logged under.
     @State private var lastAction: Action?
+    /// Set by `run` until its first attempt shows up on `operationResults`; a
+    /// first attempt that arrives without it was the café's.
+    @State private var awaitingOwnResult = false
 
     var body: some View {
         DemoCard(title: "Actions") {
@@ -44,9 +47,14 @@ struct ActionsList: View {
         }
         // A Retry runs after `run` has already logged the failure it repeats,
         // so its outcome is not returned to anyone: it arrives here. The first
-        // attempt is logged by `run`, hence the filter.
+        // attempt is logged by `run`, hence the filter. After a request from the
+        // café, Retry repeats that one, and `CafeModel` records it.
         .onReceive(tonConnect.operationResults) { outcome in
-            guard outcome.isRetry, let action = lastAction else { return }
+            guard outcome.isRetry else {
+                if awaitingOwnResult { awaitingOwnResult = false } else { lastAction = nil }
+                return
+            }
+            guard let action = lastAction else { return }
             switch outcome.result {
             case .success(let response): record(action, response)
             case .failure(let error): log.add(action.rawValue, Self.outcome(of: error))
@@ -97,6 +105,7 @@ struct ActionsList: View {
     private func run(_ action: Action) {
         running = action
         lastAction = action
+        awaitingOwnResult = true
         Task {
             defer { running = nil }
             do {
@@ -116,7 +125,7 @@ struct ActionsList: View {
             guard let recipient = tonConnect.account?.userFriendlyAddress() else {
                 throw TonConnectError.internalError(message: "no connected account")
             }
-            let amount = nanotonAmount
+            let amount = nanotons(fromGRAM: amountTON)
             // The closure overload, because validUntil expires: a Retry
             // after a connection problem can land minutes later, and a
             // replayed deadline would reach the wallet already stale.
@@ -142,16 +151,6 @@ struct ActionsList: View {
             return try await tonConnect.signData(.cell(schema: cellSchema, cell: cellPreset,
                                                        network: network, from: nil))
         }
-    }
-
-    /// GRAM to nanotons through Decimal — money never goes through a binary float:
-    /// "0.01" → "10000000"
-    private var nanotonAmount: String {
-        let ton = Decimal(string: amountTON) ?? 0
-        var scaled = ton * Decimal(1_000_000_000)
-        var rounded = Decimal()
-        NSDecimalRound(&rounded, &scaled, 0, .plain)
-        return NSDecimalNumber(decimal: rounded).stringValue
     }
 
     // MARK: - Reading the answer

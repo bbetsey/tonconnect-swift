@@ -301,7 +301,9 @@ private struct OperationProgressView: View {
         VStack(spacing: 0) {
             // In a stack of its own, so that the spinner giving way to the
             // icon once the wallets list loads keeps its own plain fade.
-            ZStack { badge }
+            ZStack {
+                if reduceMotion { plainBadge } else { badge(status) }
+            }
                 .rotationEffect(.degrees(badgeTurn))
                 .scaleEffect(badgeScale)
                 .modifier(ShakeEffect(progress: shake))
@@ -309,12 +311,6 @@ private struct OperationProgressView: View {
                     SuccessWaveOrigin(center: center, startRadius: SuccessWave.startRadius)
                 }
                 .padding(.bottom, badgeGap)
-                // One view from pending to an outcome and back, so the icon
-                // itself travels and changes. With Reduce Motion each state's
-                // badge is a new view instead: it fades in at its place and
-                // nothing travels.
-                .id(reduceMotion ? outcome : nil)
-                .transition(SuccessMorph.reducedBadge)
             texts
         }
         // The full width whatever the texts are: a text on its way out is
@@ -492,8 +488,28 @@ private struct OperationProgressView: View {
         }
     }
 
+    /// The plain way to show an outcome: its badge fades in at its place, a
+    /// new view for each outcome, and nothing travels. The waiting icon stays
+    /// under it, hidden, so its picture is loaded once and is there at once
+    /// on a retry.
     @ViewBuilder
-    private var badge: some View {
+    private var plainBadge: some View {
+        badge(.waiting)
+            .opacity(outcome == nil ? 1 : 0)
+            .animation(outcome == nil ? .easeOut(duration: SuccessMorph.reducedFadeDuration) : nil,
+                       value: outcome == nil)
+        if let outcome {
+            // A result is a filled circle: it needs no picture under it.
+            WalletStatusIcon(status: status, round: true) { Color.clear }
+                .id(outcome)
+                .transition(SuccessMorph.reducedBadge)
+        }
+    }
+
+    /// One view from pending to an outcome and back, so the icon itself
+    /// travels and changes.
+    @ViewBuilder
+    private func badge(_ status: WalletStatusIconStatus) -> some View {
         // The connected wallet's icon in the ring of the picker's wait screen;
         // the spinner for a wallet the list does not know.
         if let wallet {

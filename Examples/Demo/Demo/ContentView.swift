@@ -2,42 +2,60 @@ import SwiftUI
 import TonConnectCore
 import TonConnectUI
 
-/// The whole integration in one place: a `TonConnectButton` to connect, the
-/// operations once connected, and `tonConnectOperationSheet` at the root to
-/// narrate every send and sign.
+/// The root: a small café — the menu, the orders, the profile — and
+/// `tonConnectOperationSheet` attached once, above all the tabs, to narrate
+/// every send and sign whichever of them started it. Debug builds have the
+/// Playground too.
 struct ContentView: View {
-    @EnvironmentObject var tonConnect: TonConnect
-    @AppStorage("pickerIsCompact") private var pickerIsCompact = false
+    private enum Tab: Hashable { case menu, orders, profile, playground }
+
+    @EnvironmentObject private var tonConnect: TonConnect
+    @EnvironmentObject private var cafe: CafeModel
     @AppStorage("classicLook") private var classicLook = false
     @AppStorage("expressiveOutcomes") private var expressiveOutcomes = true
     @StateObject private var results = ResultsLog()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var tab = Tab.menu
+    @State private var showsOrder = false
+    /// The last order whose receipt has been brought to the front.
+    @State private var shownReceipt: Int?
+
+    /// The newest order once the operation sheet is done with its result, nil
+    /// while the sheet still shows one.
+    private var receiptToShow: Int? {
+        tonConnect.operation == nil ? cafe.orders.first?.number : nil
+    }
 
     var body: some View {
-        NavigationStack {
-            GeometryReader { proxy in
-                ScrollView {
-                    VStack(spacing: DemoStyle.spacing) {
-                        if let account = tonConnect.account {
-                            connected(account)
-                        } else {
-                            // Centred in the upper part of the screen, above the Playground.
-                            disconnected.frame(minHeight: max(proxy.size.height * 0.62, 280))
-                        }
-                        Playground()
-                    }
-                    .frame(maxWidth: DemoStyle.columnWidth)
-                    .padding(DemoStyle.spacing)
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("TON Connect Demo")
-            .navigationBarTitleDisplayMode(.inline)
-            // The hero carries the title until a wallet is connected.
-            .toolbar(tonConnect.account == nil ? .hidden : .visible, for: .navigationBar)
+        TabView(selection: $tab) {
+            MenuView(showsOrder: $showsOrder)
+                .tabItem { Label("Menu", systemImage: "fork.knife") }
+                .tag(Tab.menu)
+            OrdersView { tab = .menu }
+                .tabItem { Label("Orders", systemImage: "bag") }
+                .tag(Tab.orders)
+            ProfileView()
+                .tabItem { Label("Profile", systemImage: "person.crop.circle") }
+                .tag(Tab.profile)
+            #if DEBUG
+            PlaygroundTab(results: results)
+                .tabItem { Label("Playground", systemImage: "slider.horizontal.3") }
+                .tag(Tab.playground)
+            #endif
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: tonConnect.account == nil)
+        // A paid order: on to its receipt, but only after the sheet has played
+        // the success to the end.
+        .onChange(of: receiptToShow) { number in
+            guard let number, number != shownReceipt else { return }
+            shownReceipt = number
+            tab = .orders
+            // The order screen closes unseen, once the tabs have changed.
+            Task {
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                showsOrder = false
+            }
+        }
         .tonConnectOperationSheet(tonConnect)
         // After the operation sheet, so the sheet's content gets it too.
         .tonConnectLook(classicLook ? .classic : .liquidGlass)
@@ -46,41 +64,16 @@ struct ContentView: View {
             if disconnected { results.clear() }
         }
     }
+}
 
-    /// One capsule for every state: "Connect Wallet", "Connecting…", then the
-    /// address with a menu to copy it or disconnect.
-    private var connectButton: some View {
+/// One capsule for every state: "Connect Wallet", "Connecting…", then the
+/// address with a menu to copy it or disconnect. Every connect button in the
+/// app is this one, so the Playground's picker option reaches all of them.
+struct ConnectButton: View {
+    @EnvironmentObject private var tonConnect: TonConnect
+    @AppStorage("pickerIsCompact") private var pickerIsCompact = false
+
+    var body: some View {
         TonConnectButton(tonConnect, pickerPreferences: WalletPickerPreferences(isCompact: pickerIsCompact))
-    }
-
-    private var disconnected: some View {
-        VStack(spacing: 12) {
-            Text("TON Connect Demo")
-                .font(.largeTitle.bold())
-                .multilineTextAlignment(.center)
-            Text("Connect a wallet, send a transaction, sign data.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            connectButton
-                .padding(.top, 12)
-            Text("Nothing is sent until you confirm it in your wallet.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .transition(.opacity.combined(with: .move(edge: .top)))
-    }
-
-    private func connected(_ account: Account) -> some View {
-        VStack(spacing: DemoStyle.spacing) {
-            WalletCard(account: account, walletName: tonConnect.connectedWalletName) { connectButton }
-            ActionsList(tonConnect: tonConnect, log: results)
-            if !results.entries.isEmpty {
-                ResultsLogView(log: results)
-            }
-        }
-        .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
 }

@@ -151,15 +151,18 @@ extension CompositionRoot {
 
 private struct DemoPreviewHost: View {
     @StateObject private var tonConnect: TonConnect
+    @StateObject private var cafe: CafeModel
 
     init(connected: Bool) {
-        _tonConnect = StateObject(wrappedValue: TonConnect(
-            engine: PreviewEngine(autoConnected: connected),
-            autoRestore: false))
+        let tonConnect = TonConnect(engine: PreviewEngine(autoConnected: connected), autoRestore: false)
+        _tonConnect = StateObject(wrappedValue: tonConnect)
+        _cafe = StateObject(wrappedValue: CafeModel(tonConnect: tonConnect))
     }
 
     var body: some View {
-        ContentView().environmentObject(tonConnect)
+        ContentView()
+            .environmentObject(tonConnect)
+            .environmentObject(cafe)
     }
 }
 
