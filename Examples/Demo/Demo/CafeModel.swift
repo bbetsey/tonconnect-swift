@@ -71,11 +71,14 @@ final class CafeModel: ObservableObject {
     /// Newest first; cleared when the wallet disconnects. The cart stays: it
     /// does not belong to a wallet.
     @Published private(set) var orders: [Order] = []
-    /// A payment is waiting for the wallet.
-    @Published private(set) var isPaying = false
+    /// A payment is waiting for the wallet, sent by `pay()` or by the sheet's
+    /// Retry. The cart is locked and nothing else can be paid for until it ends.
+    var isPaying: Bool { checkout != nil || isRetrying }
 
-    /// The payment running now.
-    private var checkout: Checkout?
+    /// The payment `pay()` is waiting for.
+    @Published private var checkout: Checkout?
+    /// The sheet's Retry is paying for `retryCheckout`.
+    @Published private var isRetrying = false
     /// What the sheet's Retry would pay for: set while the last request sent
     /// through `tonConnect` is the café's, nil otherwise.
     private var retryCheckout: Checkout?
@@ -92,6 +95,16 @@ final class CafeModel: ObservableObject {
         tonConnect.operationResults
             .sink { [weak self] outcome in self?.receive(outcome) }
             .store(in: &subscriptions)
+        // Retry starts in the sheet, not here. What shows it is an operation
+        // going to pending while a failed payment can be retried and `pay()`
+        // is not the one sending.
+        tonConnect.$operation
+            .sink { [weak self] operation in
+                guard let self, case .pending = operation,
+                      self.checkout == nil, self.retryCheckout != nil else { return }
+                self.isRetrying = true
+            }
+            .store(in: &subscriptions)
         tonConnect.$state
             .map { $0.account == nil }
             .removeDuplicates()
@@ -99,6 +112,7 @@ final class CafeModel: ObservableObject {
                 guard disconnected else { return }
                 self?.orders = []
                 self?.retryCheckout = nil
+                self?.isRetrying = false
             }
             .store(in: &subscriptions)
     }
@@ -141,11 +155,7 @@ final class CafeModel: ObservableObject {
         let amount = String(cartTotal)
         let checkout = Checkout(lines: lines, payer: address)
         self.checkout = checkout
-        isPaying = true
-        defer {
-            self.checkout = nil
-            isPaying = false
-        }
+        defer { self.checkout = nil }
         do {
             // The closure overload, because validUntil expires: a Retry can
             // land minutes later and must carry a fresh deadline.
@@ -172,6 +182,7 @@ final class CafeModel: ObservableObject {
     /// decides what a later Retry repeats; a retry's outcome only reaches the
     /// app here, because the call it repeats has already thrown.
     private func receive(_ outcome: OperationResult) {
+        isRetrying = false
         guard outcome.isRetry else {
             retryCheckout = checkout   // nil when the request was not the café's
             return

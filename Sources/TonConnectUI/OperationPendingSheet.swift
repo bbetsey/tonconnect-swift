@@ -59,6 +59,12 @@ private struct SuccessWavePlace: Equatable {
     var startRadius: CGFloat
 }
 
+/// What the sheet's task follows: see `successCount`.
+private struct OperationTaskID: Equatable {
+    var operation: OperationState?
+    var successCount: Int
+}
+
 private struct OperationSheet: View {
     @ObservedObject var tonConnect: TonConnect
     @StateObject private var loader = WalletsListLoader()
@@ -69,6 +75,10 @@ private struct OperationSheet: View {
     /// The operation the wallet was already opened for: the wallet is opened at
     /// most once per operation, even when `.task(id:)` restarts.
     @State private var jumpedForOperation: OperationState?
+    /// Counts the successes. `operation` alone does not tell a new operation
+    /// from the last one: the same kind started right after a success leaves
+    /// it at the same `.pending`.
+    @State private var successCount = 0
     /// Where the badge stood while the operation was pending, in the sheet's coordinates.
     @State private var waitingBadgeCenter: CGPoint?
     /// Where the success wave left from, kept so that it goes on fading while
@@ -182,22 +192,21 @@ private struct OperationSheet: View {
         .tcSheetBackground()
         .animation(operationAnimation, value: tonConnect.operation)
         .onAppear { loader.load() }
+        // After a success the next request is a new operation, with a wake of its own.
+        .onReceive(tonConnect.operationResults) { outcome in
+            guard case .success(.success) = outcome.result else { return }
+            jumpedForOperation = nil
+            successCount += 1
+        }
         // Keyed by the operation: a state change cancels the old task and starts
         // a new one, so the wait before the jump cannot outlive an arriving result.
-        .task(id: tonConnect.operation) {
+        .task(id: OperationTaskID(operation: tonConnect.operation, successCount: successCount)) {
             switch tonConnect.operation {
             case .pending:
                 // Exactly one wake per operation (see jumpedForOperation).
                 guard jumpedForOperation != tonConnect.operation else { break }
-                // Open the wallet only after the bridge has accepted the request;
-                // opening it earlier can leave the wallet without the request.
-                // Engines that never report `.requestSent` wait out the 5 s ceiling.
-                let deadline = Date().addingTimeInterval(5)
-                while !tonConnect.isOperationRequestSent, Date() < deadline {
-                    try? await Task.sleep(nanoseconds: 50_000_000)
-                }
-                // A short beat so the user can read the sheet before the jump.
-                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard await OperationSheetTiming.waitToOpenWallet(
+                    isRequestSent: { tonConnect.isOperationRequestSent }) else { break }
                 if case .pending = tonConnect.operation,
                    tonConnect.opensWalletAutomatically,
                    let link = walletReturnLink {
@@ -205,11 +214,7 @@ private struct OperationSheet: View {
                     openWalletLink(link, fallback: openURL)
                 }
             case .success:
-                // Auto-dismiss on success: the morph (SuccessMorph) ends before
-                // it; the wave's glow and the last dots are still fading and
-                // leave with the sheet.
-                try? await Task.sleep(nanoseconds: 1_800_000_000)
-                tonConnect.clearOperation()
+                await OperationSheetTiming.clearSuccess(of: tonConnect)
             default:
                 break // declined/network wait for an explicit user action
             }

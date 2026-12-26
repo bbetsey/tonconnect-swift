@@ -184,6 +184,12 @@ signature — arrives on `operationResults` instead, marked `isRetry`:
 }
 ```
 
+A retry is a new request, not a second look at the first one. A lost connection
+or a timeout does not tell whether the wallet already has the first request, and
+a wallet that has it can still sign it. Someone who approves both pays twice.
+The package cannot recall a request it has sent, so before you offer to pay
+again, or hand over goods, look for the first payment on-chain from your server.
+
 By default the call waits for the wallet for as long as it takes; cancelling the
 Task is the only way out. An optional `timeout:` puts a deadline on the whole
 round trip — including the minutes a person may spend reading the request in the

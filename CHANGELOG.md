@@ -274,6 +274,16 @@ behind `TonConnectJSCoreEngine` moves from `@tonconnect/sdk` 4.0.0 to 5.1.0.
   latest attempt only. `state` stays `.connecting` with the new attempt's
   link. The picker cancels its previous attempt on Retry and when it opens
   the universal QR, and a cancelled attempt no longer shows a failure.
+- A request sent within 1.8 seconds of a success could lose the operation
+  sheet: the sheet's delayed dismissal of the success cleared the new
+  operation, so the sheet closed and the wallet did not open while the request
+  went on waiting. The dismissal now clears only the success it was started
+  for. A second request of the same kind in the same sheet also opens the
+  wallet, which it did not.
+- A request that failed before it reached the bridge, as it does offline, kept
+  a CPU core busy for up to five seconds behind the operation sheet.
+- The documentation of Retry says what it did not: it sends a new request, and
+  a user who approves it after the wallet has signed the first one pays twice.
 
 ## 1.0.1 — 2026-09-15
 

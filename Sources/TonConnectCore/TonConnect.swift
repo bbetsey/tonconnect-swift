@@ -286,6 +286,11 @@ public final class TonConnect: ObservableObject {
     /// or thrown, so its outcome cannot come back from that call. It is published
     /// on ``operationResults`` with `isRetry == true` — subscribe there to get the
     /// retry's ``WalletResponse``.
+    ///
+    /// - Warning: This sends a new request. After a lost connection or a timeout
+    ///   the wallet may already have the first one and can still sign it, so a
+    ///   user who approves both pays twice. A request that has been sent cannot
+    ///   be recalled; check on-chain for the first payment where that matters.
     public func retryLastOperation() {
         let op = lastOperation
         connectLink = nil

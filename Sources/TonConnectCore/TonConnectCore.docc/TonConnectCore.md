@@ -20,6 +20,12 @@ way to the bridge, or past the optional `timeout:` you gave it, in which case
 the error is ``TonConnectError/timeout(after:)``. Without a timeout the wait has
 no deadline: a wallet request is answered by a person, on their own time.
 
+**No answer does not mean no signature.** A lost connection, a timeout or a
+cancelled task ends the wait in the app, not the request: the wallet may already
+have it and can still sign it. `TonConnect.retryLastOperation()`, which the
+operation sheet's Retry calls, sends another request, and a user who approves
+both pays twice. Where money is involved, check on-chain before asking again.
+
 **The wire is treated with suspicion, the model is not.** Live wallets disagree
 with the specification in small ways — a timestamp as a string, a missing `id`, a
 rejection under the wrong code. Decoding accommodates that; the typed values
