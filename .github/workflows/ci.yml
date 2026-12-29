@@ -27,8 +27,11 @@ jobs:
     steps:
       - name: Only develop, release/* or hotfix/* may target main
         if: github.base_ref == 'main'
+        # Through the environment: a branch name pasted into the script would run as code.
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         run: |
-          head='${{ github.head_ref }}'
+          head="$HEAD_REF"
           case "$head" in
             develop|release/*|hotfix/*)
               echo "ok: $head -> main" ;;
@@ -40,8 +43,10 @@ jobs:
 
       - name: Branches targeting develop follow <type>/<slug>
         if: github.base_ref == 'develop'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         run: |
-          head='${{ github.head_ref }}'
+          head="$HEAD_REF"
           case "$head" in
             feat/*|fix/*|docs/*|test/*|refactor/*|perf/*|build/*|ci/*|chore/*|release/*|hotfix/*)
               echo "ok: $head" ;;

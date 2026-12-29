@@ -67,6 +67,12 @@ final class CafeModel: ObservableObject {
         let payer: String
     }
 
+    /// How long the wallet may sign and send a payment, in seconds.
+    private nonisolated static let paymentLifetime = 300
+    /// How long the café waits for the answer: a little longer than the payment
+    /// lives, so a wallet closed without an answer does not lock the cart for good.
+    private static let paymentTimeout: Duration = .seconds(paymentLifetime + 30)
+
     @Published private var quantities: [Dish: Int] = [:]
     /// Newest first; cleared when the wallet disconnects. The cart stays: it
     /// does not belong to a wallet.
@@ -159,9 +165,9 @@ final class CafeModel: ObservableObject {
         do {
             // The closure overload, because validUntil expires: a Retry can
             // land minutes later and must carry a fresh deadline.
-            let response = try await tonConnect.sendTransaction {
+            let response = try await tonConnect.sendTransaction(timeout: Self.paymentTimeout) {
                 SendTransactionPayload(
-                    validUntil: Int(Date().timeIntervalSince1970) + 300,
+                    validUntil: Int(Date().timeIntervalSince1970) + Self.paymentLifetime,
                     network: network,
                     from: nil,
                     messages: [SendTransactionPayload.Message(
