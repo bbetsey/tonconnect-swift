@@ -151,7 +151,9 @@ wallet in the registry and publishes the link to render in `connectLink`;
 
 ![Picking a wallet, scanning the QR to connect from another device, waiting for the wallet to confirm, and the transaction sent](.github/flow.jpg)
 
-Those four screens are the two calls above doing their work — no other UI code.
+Those four screens are the calls above doing their work, the last one with
+`.expressive` — no other UI code. The café behind them is the demo app in
+[Examples/Demo](Examples/Demo).
 
 ## Sending a transaction
 
