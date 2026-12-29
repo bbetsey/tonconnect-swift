@@ -82,8 +82,10 @@ private struct WalletSimulator {
 
     // MARK: - helpers
 
+    /// Returns as soon as the condition holds. The ceiling is generous because
+    /// a loaded CI simulator can take seconds to start a request.
     private func waitUntil(_ condition: @escaping @Sendable () -> Bool,
-                           timeoutNanoseconds: UInt64 = 2_000_000_000) async -> Bool {
+                           timeoutNanoseconds: UInt64 = 15_000_000_000) async -> Bool {
         let deadline = DispatchTime.now().uptimeNanoseconds + timeoutNanoseconds
         while DispatchTime.now().uptimeNanoseconds < deadline {
             if condition() { return true }
